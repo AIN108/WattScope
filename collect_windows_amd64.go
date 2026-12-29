@@ -75,6 +75,7 @@ type collector struct {
 	retry                  time.Time
 	targets                []string
 	scanned                time.Time
+	lhm                    *lhmClient
 }
 
 func (c *collector) processes() map[uint32]process {
@@ -268,6 +269,13 @@ func (c *collector) read() sample {
 	if s.gpuPower != nil {
 		s.gpuSource = "HWiNFO"
 	}
+	if s.cpuPower != nil {
+		s.cpuSource = "HWiNFO"
+	}
+	// LibreHardwareMonitor has no sharing time limit, so it takes precedence.
+	if w := c.lhm.cpuPower(); w != nil {
+		s.cpuPower, s.cpuSource = w, "LibreHardwareMonitor"
+	}
 	if c.nvPower != nil {
 		var mw uint32
 		if r, _, _ := c.nvPower.Call(c.device, uintptr(unsafe.Pointer(&mw))); r == 0 && mw > 0 && mw <= 2500000 {
@@ -281,7 +289,7 @@ func (c *collector) read() sample {
 	return s
 }
 func newCollector() *collector {
-	c := &collector{}
+	c := &collector{lhm: newLHM(lhmURL)}
 	c.initGPU()
 	c.scanAdapters()
 	fmt.Printf("GPU adapters: %+v\nGPU targets: %q (NVML %t)\n", adapters(), c.targets, c.nvPower != nil)

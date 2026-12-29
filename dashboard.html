@@ -172,7 +172,7 @@ function render(){
  $('cwat').textContent=fmt(d.CPUExtra,1,' W');$('gwat').textContent=fmt(d.GPUExtra,1,' W');
  const included=[d.CPUExtra!=null?'CPU':'',d.GPUExtra!=null&&d.Engines?'GPU':''].filter(Boolean);
  $('scope').textContent=included.length?included.join(' + ')+' · 유휴 제외 · 추정값':'배분 대기 중';
- $('cpuSrc').textContent='CPU  '+(c.CPUModel?'수동 모델':d.CPUW!=null?(d.Demo?'예시':'HWiNFO')+' '+fmt(d.CPUW,1,' W'):'센서 미연결');
+ $('cpuSrc').textContent='CPU  '+(c.CPUModel?'수동 모델':d.CPUW!=null?d.CPUSource+' '+fmt(d.CPUW,1,' W'):'센서 미연결');
  $('gpuSrc').textContent='GPU  '+(c.GPUModel?'수동 모델':d.GPUW!=null?d.GPUSource+' '+fmt(d.GPUW,1,' W'):'센서 미연결');
  $('sensor').textContent=$('cpuSrc').textContent+'  /  '+$('gpuSrc').textContent;
  $('device').textContent=d.GPUName;
@@ -180,7 +180,7 @@ function render(){
  if(d.Note)warn.push(d.Note);
  if(d.Ready&&!d.Engines&&!d.Note)warn.push('GPU 엔진별 사용률을 읽지 못해 GPU 전력 배분을 제외했습니다.');
  if(d.Ready&&((!c.CPUModel&&d.CPUW!=null&&c.CPUIdle==null)||(!c.GPUModel&&d.GPUW!=null&&c.GPUIdle==null)))warn.push('전력 설정에서 15초 유휴 보정을 진행한 뒤 적용하세요.');
- if(d.Ready&&!c.CPUModel&&d.CPUW==null)warn.push('CPU는 HWiNFO64 센서 창을 열고 Shared Memory Support를 켜거나(무료판은 12시간 후 꺼짐) 전력 설정에서 수동 모델을 입력하세요.');
+ if(d.Ready&&!c.CPUModel&&d.CPUW==null)warn.push('CPU 센서가 없습니다. LibreHardwareMonitor의 Remote Web Server(포트 8085)를 켜거나, HWiNFO64의 Shared Memory Support를 켜거나(무료판은 12시간 후 꺼짐), 전력 설정에서 수동 모델을 입력하세요.');
  if(d.Ready&&!c.GPUModel&&d.GPUW==null&&d.Engines)warn.push('GPU 전력이 없습니다. 수동 모델을 사용할 수 있습니다.');
  $('warning').hidden=!warn.length;$('warning').textContent=warn.join(' ');
  if(cal&&d.T&&d.T!==cal.last&&!d.Paused&&d.Ready){

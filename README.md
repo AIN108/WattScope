@@ -2,13 +2,15 @@
 
 Windows 10/11 x64용 프로그램별 소비전력 추정기입니다. 1초마다 CPU 사용 시간과 GPU 엔진 활동을 읽고, 유휴 상태보다 늘어난 전력을 실행 파일별로 나누어 표시합니다. 외부 전력계나 클라우드 계정은 필요하지 않습니다. **모든 프로그램별 W와 Wh는 추정치입니다.**
 
-**[Windows x64 실행 파일 다운로드](https://github.com/AIN108/WattScope/raw/refs/heads/main/downloads/WattScope-v0.1.1-win-x64.zip)** · v0.1.1 · [SHA-256](downloads/SHA256SUMS.txt)
+**[Windows x64 실행 파일 다운로드](https://github.com/AIN108/WattScope/raw/refs/heads/main/downloads/WattScope-v0.1.2-win-x64.zip)** · v0.1.2 · [SHA-256](downloads/SHA256SUMS.txt)
 
 ## 시작하기
 
 1. 배포 ZIP을 풀고 **WattScope.exe**를 실행합니다. 관리자 권한은 기본적으로 요청하지 않습니다. 별도 런타임 설치가 필요 없습니다.
 2. 실행 창을 열어 두면 기본 브라우저에서 전용 대시보드가 열립니다. 자동으로 열리지 않으면 실행 창에 표시된 주소 전체를 같은 PC의 브라우저에 붙여 넣으세요. 이 주소는 세션 접근 키를 포함하므로 공유하지 마세요.
-3. CPU 전력을 읽으려면 [HWiNFO64](https://www.hwinfo.com/download/)에서 센서를 실행하고 설정에서 **Shared Memory Support**를 켭니다. `C:\Program Files\HWiNFO64`에 설치돼 있으면 WattScope가 시작할 때 자동 실행합니다(관리자 권한 확인 창이 뜹니다. 끄려면 `--no-hwinfo`). Shared Memory Support는 직접 켜야 하며, 무료판은 12시간 후 꺼집니다. NVIDIA 그래픽카드는 드라이버가 제공하는 NVML을 먼저 사용합니다. 전력 센서가 없어도 프로그램별 CPU 사용률은 볼 수 있습니다.
+3. CPU 전력은 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 또는 HWiNFO64 중 하나로 읽습니다. 둘 다 있으면 LibreHardwareMonitor를 우선합니다.
+   - **LibreHardwareMonitor(시간 제한 없음):** 관리자 권한으로 실행하고 PawnIO 드라이버를 설치한 뒤 **Options → Remote Web Server → Run**을 켭니다. 포트는 8085, 네트워크 인터페이스는 기본값으로 두세요. 이 웹 서버는 이 PC 전용으로 제한되지 않으므로 방화벽에서 8085를 허용하지 마세요. LibreHardwareMonitor에서 인증을 켰다면 환경변수 `WATTSCOPE_LHM_USER`, `WATTSCOPE_LHM_PASSWORD`를 설정합니다.
+   - [HWiNFO64](https://www.hwinfo.com/download/)에서 센서를 실행하고 설정에서 **Shared Memory Support**를 켭니다. `C:\Program Files\HWiNFO64`에 설치돼 있으면 WattScope가 시작할 때 자동 실행합니다(관리자 권한 확인 창이 뜹니다. 끄려면 `--no-hwinfo`). Shared Memory Support는 직접 켜야 하며, 무료판은 12시간 후 꺼집니다. NVIDIA 그래픽카드는 드라이버가 제공하는 NVML을 먼저 사용합니다. 전력 센서가 없어도 프로그램별 CPU 사용률은 볼 수 있습니다.
 4. 게임이나 렌더링처럼 큰 작업을 멈춘 뒤 **전력 설정 → 15초 유휴 보정**을 선택하고 창을 활성 상태로 유지하세요. 보정 완료 후 **적용 후 측정**을 누르세요. 센서가 잡힌 부품에 한해 표본의 중앙값을 기준으로 사용합니다. 15초 동안 8개 이상 읽힌 부품만 갱신합니다. 수동 모델을 사용하다 센서로 전환할 때 해당 모델 입력칸을 비우세요.
 5. 평소 작업을 실행한 뒤 표의 열 제목을 눌러 정렬하세요. 같은 열을 다시 누르면 방향이 바뀝니다. **CSV 저장**은 현재 전체 목록과 누적량을 저장합니다. 검색 필터는 화면에만 적용됩니다. **종료** 버튼이나 실행 창 종료로 수집을 끝냅니다. 브라우저 탭만 닫으면 수집이 계속됩니다.
 
@@ -16,7 +18,7 @@ Windows 10/11 x64용 프로그램별 소비전력 추정기입니다. 1초마다
 
 ## 수치 해석
 
-- CPU는 HWiNFO의 CPU Package Power 또는 CPU Package Power (SMU), GPU는 NVIDIA NVML의 장치 전력 또는 HWiNFO의 GPU Power를 사용합니다. 센서 기준 추가 전력은 현재 부품 전력에서 유휴 기준을 뺀 값이며 최솟값은 0입니다.
+- CPU는 LibreHardwareMonitor의 CPU Package(AMD는 Package), HWiNFO의 CPU Package Power 또는 CPU Package Power (SMU), GPU는 NVIDIA NVML의 장치 전력 또는 HWiNFO의 GPU Power를 사용합니다. 센서 기준 추가 전력은 현재 부품 전력에서 유휴 기준을 뺀 값이며 최솟값은 0입니다.
 - 수동 모델은 부품별로 설정하며 센서보다 우선합니다. 입력한 최대 증가분에 CPU 사용률 또는 GPU 엔진 사용률 합계(최대 100%)를 곱합니다. 수동 모델의 유휴 기준은 사용률 0%입니다. 전압, 클럭, 메모리, 작업 종류에 따라 실제 전력과 차이가 날 수 있습니다.
 - CPU는 시스템 전체 CPU 시간 대비 프로세스 실행 시간의 증가량을 사용합니다. 각 앱의 몫은 해당 시간 증가량을 전체 활성 시간과 관측 프로세스 합계 중 큰 값으로 나눈 비율입니다. GPU는 Windows의 GPU Engine 카운터를 PID별로 더한 뒤 전체 합으로 나눕니다. 여러 엔진이 동시에 작동하면 표시된 활동 수치는 100을 넘습니다. 엔진별 전력 차이는 반영하지 않습니다.
 - 배분에 실패한 추가 전력은 **미배분**으로 남습니다. ‘—’는 데이터 없음입니다. 합계는 계산 가능한 부품만 포함합니다. 전력에 표본 간 실제 경과 시간을 곱해 Wh로 누적하며 4초를 넘는 공백은 제외합니다. 일시정지, 보정값 변경, 센서 연결이 바뀐 구간은 비교에 주의하세요.

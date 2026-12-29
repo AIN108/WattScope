@@ -142,7 +142,7 @@ func example(i uint64) sample {
 	load := 45 + 24*math.Sin(t/5) + 7*math.Sin(t*2)
 	return sample{t: time.Now(), total: i * 10000, idle: i * 6900, proc: map[uint32]process{
 		1: {"editor.exe", 1, i * 600}, 2: {"browser.exe", 2, i * 300}, 3: {"render.exe", 3, i * 1800}, 4: {"System", 4, i * 250}, 5: {"browser.exe", 5, i * 150}},
-		gpu: map[uint32]float64{3: load, 2: 3, 4: 0.5}, gpuValid: true, cpuPower: number(52 + 6*math.Sin(t/3)), gpuPower: number(18 + load*3), gpuName: "가상 그래픽 카드", gpuSource: "예시"}
+		gpu: map[uint32]float64{3: load, 2: 3, 4: 0.5}, gpuValid: true, cpuPower: number(52 + 6*math.Sin(t/3)), gpuPower: number(18 + load*3), gpuName: "가상 그래픽 카드", gpuSource: "예시", cpuSource: "예시"}
 }
 func main() {
 	demo := flag.Bool("demo", false, "synthetic preview (no hardware access)")
@@ -174,7 +174,8 @@ func main() {
 		}
 	}
 	a.state.Config = a.m.cfg
-	if !*demo && !*noHWiNFO {
+	// No need to start HWiNFO when LibreHardwareMonitor already answers.
+	if !*demo && !*noHWiNFO && newLHM(lhmURL).cpuPower() == nil {
 		fmt.Println(startHWiNFO())
 	}
 	stop := make(chan struct{})
@@ -191,7 +192,7 @@ func main() {
 		}
 	}()
 	url := "http://" + a.host + "/#" + a.key
-	fmt.Println("WattScope 0.1.1   |   Local only   |   Ctrl+C to quit")
+	fmt.Println("WattScope 0.1.2   |   Local only   |   Ctrl+C to quit")
 	fmt.Println("Keep this window open. Private dashboard URL:")
 	fmt.Println(url)
 	if runtime.GOOS == "windows" {
