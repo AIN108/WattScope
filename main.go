@@ -146,7 +146,7 @@ func example(i uint64) sample {
 }
 func main() {
 	demo := flag.Bool("demo", false, "synthetic preview (no hardware access)")
-	noHWiNFO := flag.Bool("no-hwinfo", false, "do not start an installed HWiNFO64")
+	noSensors := flag.Bool("no-sensors", false, "do not start LibreHardwareMonitor or HWiNFO64")
 	flag.Parse()
 	if !*demo && (runtime.GOOS != "windows" || runtime.GOARCH != "amd64") {
 		fmt.Println("Requires Windows x64. Preview: --demo")
@@ -174,9 +174,9 @@ func main() {
 		}
 	}
 	a.state.Config = a.m.cfg
-	// No need to start HWiNFO when LibreHardwareMonitor already answers.
-	if !*demo && !*noHWiNFO && newLHM(lhmURL).cpuPower() == nil {
-		fmt.Println(startHWiNFO())
+	// Nothing to start when LibreHardwareMonitor already answers.
+	if !*demo && !*noSensors && newLHM(lhmURL).cpuPower() == nil {
+		fmt.Println(startSensors())
 	}
 	stop := make(chan struct{})
 	defer close(stop)
@@ -192,7 +192,7 @@ func main() {
 		}
 	}()
 	url := "http://" + a.host + "/#" + a.key
-	fmt.Println("WattScope 0.1.2   |   Local only   |   Ctrl+C to quit")
+	fmt.Println("WattScope 0.1.3   |   Local only   |   Ctrl+C to quit")
 	fmt.Println("Keep this window open. Private dashboard URL:")
 	fmt.Println(url)
 	if runtime.GOOS == "windows" {

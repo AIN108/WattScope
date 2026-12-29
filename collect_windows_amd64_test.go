@@ -1,6 +1,10 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -28,4 +32,19 @@ func TestAdapters(t *testing.T) {
 		t.Fatal("DXGI enumeration failed")
 	}
 	t.Logf("adapters %+v, targets %q", all, targetAdapters(all, false))
+}
+
+// The setup script must parse and write settings on Windows PowerShell 5.1.
+func TestSetupScript(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "LibreHardwareMonitor.config")
+	for i := 0; i < 2; i++ { // create, then update
+		out, err := exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", `scripts\setup-lhm.ps1`, "-ConfigPath", config).CombinedOutput()
+		if err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	b, err := os.ReadFile(config)
+	if err != nil || strings.Count(string(b), `key="runWebServerMenuItem" value="true"`) != 1 {
+		t.Fatal(err, string(b))
+	}
 }
