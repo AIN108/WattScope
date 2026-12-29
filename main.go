@@ -91,7 +91,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c = a.m.cfg
 		}
 		a.m = meter{cfg: c}
-		a.state = Snapshot{Config: c}
+		a.state = Snapshot{Config: c, Paused: a.state.Paused}
 	case "/pause":
 		a.state.Paused = true
 	case "/resume":

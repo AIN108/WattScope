@@ -73,6 +73,8 @@ type collector struct {
 	lastPoll               uint64
 	changed                time.Time
 	retry                  time.Time
+	target                 string
+	scanned                time.Time
 }
 
 func (c *collector) processes() map[uint32]process {
@@ -160,29 +162,27 @@ func (c *collector) engines(s *sample) {
 	if status != 0 || int(n) > len(b)/24 {
 		return
 	}
-	adapter := ""
-	util := map[uint32]float64{}
+	rows := make([]engineRate, 0, n)
 	for i := 0; i < int(n); i++ {
 		// PDH_FMT_COUNTERVALUE_ITEM_W (x64): name pointer, status, padding, double.
 		v := b[i*24:]
 		id, luid, ok := engineID(fromBuffer(b, le.Uint64(v), 1024))
-		if !ok {
-			continue
-		}
-		if adapter != "" && adapter != luid {
-			s.note = "여러 GPU가 감지돼 GPU별 배분을 보류했습니다."
-			return
-		}
-		adapter = luid
-		if le.Uint32(v[8:]) > 1 {
-			continue
-		}
-		rate := math.Float64frombits(le.Uint64(v[16:]))
-		if rate >= 0 && rate <= 100.01 {
-			util[id] += rate
+		if ok {
+			rows = append(rows, engineRate{id, luid, math.Float64frombits(le.Uint64(v[16:])), le.Uint32(v[8:]) <= 1})
 		}
 	}
-	if len(util) > 0 {
+	util, matched, mixed := gpuUsage(rows, c.target)
+	// A driver restart changes the LUID, so look the adapter up again.
+	if c.target != "" && !matched && len(rows) > 0 && time.Since(c.scanned) > 10*time.Second {
+		c.scanAdapters()
+		util, matched, mixed = gpuUsage(rows, c.target)
+	}
+	if mixed {
+		s.note = "GPU가 여러 개이고 측정 대상을 특정할 수 없어 GPU별 배분을 보류했습니다."
+		return
+	}
+	// With a known target, no rows for it means no process is using it.
+	if len(util) > 0 || (c.target != "" && len(rows) > 0) {
 		s.gpu = util
 		s.gpuValid = true
 	}
@@ -280,7 +280,16 @@ func (c *collector) read() sample {
 	}
 	return s
 }
-func newCollector() *collector { c := &collector{}; c.initGPU(); return c }
+func newCollector() *collector {
+	c := &collector{}
+	c.initGPU()
+	c.scanAdapters()
+	return c
+}
+func (c *collector) scanAdapters() {
+	c.scanned = time.Now()
+	c.target = targetAdapter(adapters())
+}
 func (c *collector) close() {
 	c.endCounters()
 	if c.shutdown != nil {
