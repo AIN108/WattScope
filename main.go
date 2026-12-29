@@ -146,6 +146,7 @@ func example(i uint64) sample {
 }
 func main() {
 	demo := flag.Bool("demo", false, "synthetic preview (no hardware access)")
+	noHWiNFO := flag.Bool("no-hwinfo", false, "do not start an installed HWiNFO64")
 	flag.Parse()
 	if !*demo && (runtime.GOOS != "windows" || runtime.GOARCH != "amd64") {
 		fmt.Println("Requires Windows x64. Preview: --demo")
@@ -173,6 +174,9 @@ func main() {
 		}
 	}
 	a.state.Config = a.m.cfg
+	if !*demo && !*noHWiNFO {
+		fmt.Println(startHWiNFO())
+	}
 	stop := make(chan struct{})
 	defer close(stop)
 	go a.monitor(stop)

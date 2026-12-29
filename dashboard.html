@@ -169,7 +169,7 @@ function render(){
  if(d.Note)warn.push(d.Note);
  if(d.Ready&&!d.Engines&&!d.Note)warn.push('GPU 엔진별 사용률을 읽지 못해 GPU 전력 배분을 제외했습니다.');
  if(d.Ready&&((!c.CPUModel&&d.CPUW!=null&&c.CPUIdle==null)||(!c.GPUModel&&d.GPUW!=null&&c.GPUIdle==null)))warn.push('전력 설정에서 15초 유휴 보정을 진행한 뒤 적용하세요.');
- if(d.Ready&&!c.CPUModel&&d.CPUW==null)warn.push('CPU는 HWiNFO의 Shared Memory Support를 켜거나 전력 설정에서 수동 모델을 입력하세요.');
+ if(d.Ready&&!c.CPUModel&&d.CPUW==null)warn.push('CPU는 HWiNFO64 센서 창을 열고 Shared Memory Support를 켜거나(무료판은 12시간 후 꺼짐) 전력 설정에서 수동 모델을 입력하세요.');
  if(d.Ready&&!c.GPUModel&&d.GPUW==null&&d.Engines)warn.push('GPU 전력이 없습니다. 수동 모델을 사용할 수 있습니다.');
  $('warning').hidden=!warn.length;$('warning').textContent=warn.join(' ');
  if(cal&&d.T&&d.T!==cal.last&&!d.Paused&&d.Ready){
