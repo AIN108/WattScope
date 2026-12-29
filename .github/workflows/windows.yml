@@ -25,6 +25,9 @@ jobs:
         shell: powershell
         run: |
           .\scripts\setup-lhm.ps1
+          Get-ScheduledTask -TaskName WattScope-LHM | Out-Null
+          schtasks /query /tn WattScope-LHM
+          if ($LASTEXITCODE -ne 0) { throw 'task not visible to schtasks' }
           foreach ($i in 1..30) {
             Start-Sleep 2
             try { $r = Invoke-WebRequest http://127.0.0.1:8085/data.json -UseBasicParsing; break } catch { $r = $null }

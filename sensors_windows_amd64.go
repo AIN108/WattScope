@@ -1,11 +1,12 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"unsafe"
 )
 
@@ -20,35 +21,44 @@ func installLHM() string {
 	return "설치 창에서 진행 중입니다. 끝나면 CPU 전력이 자동으로 표시됩니다."
 }
 
-// offerSetup asks before installing anything.
-func offerSetup() bool {
-	config := filepath.Join(os.Getenv("ProgramFiles"), "LibreHardwareMonitor", "LibreHardwareMonitor.config")
-	if b, err := os.ReadFile(config); err == nil && webServerEnabled(b) {
-		return false
-	}
+const taskName = "WattScope-LHM"
+
+func schtasks(args ...string) error {
+	c := exec.Command(filepath.Join(systemDir(), "schtasks.exe"), args...)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return c.Run()
+}
+
+// needsSetup reports whether LibreHardwareMonitor still has to be installed or
+// configured by the setup script.
+func needsSetup() bool {
 	for _, p := range (&collector{}).processes() {
 		if strings.EqualFold(p.name, "LibreHardwareMonitor.exe") {
 			return false
 		}
 	}
-	fmt.Println("CPU 전력을 읽으려면 LibreHardwareMonitor 설정이 필요합니다.")
-	fmt.Println("공식 배포처에서 PawnIO 드라이버와 LibreHardwareMonitor를 내려받아 설치하고,")
-	fmt.Println("웹 서버를 켜고, 외부에서 오는 8085 접속을 방화벽에서 차단합니다.")
-	fmt.Print("진행할까요? [y/N] ")
-	answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	return yes(answer)
+	config := filepath.Join(os.Getenv("ProgramFiles"), "LibreHardwareMonitor", "LibreHardwareMonitor.config")
+	b, err := os.ReadFile(config)
+	return err != nil || !webServerEnabled(b) || schtasks("/query", "/tn", taskName) != nil
 }
 
 // startSensors launches an installed sensor program that is not running:
 // LibreHardwareMonitor first, else HWiNFO64. Windows asks for elevation itself.
 // Only Program Files is searched, which ordinary users cannot write to.
 func startSensors() string {
-	if offerSetup() {
+	// Windows shows one elevation prompt; cancelling it skips the installation.
+	if needsSetup() {
+		fmt.Println("CPU 전력 측정 준비: PawnIO 드라이버와 LibreHardwareMonitor를 설치합니다.")
+		fmt.Println("웹 서버(8085)를 켜고 외부 접속은 차단하며, 이후 확인 창 없이 실행하도록 예약 작업을 등록합니다.")
 		return installLHM()
 	}
 	running := map[string]bool{}
 	for _, p := range (&collector{}).processes() {
 		running[strings.ToLower(p.name)] = true
+	}
+	// The task registered by setup starts it elevated without another prompt.
+	if !running["librehardwaremonitor.exe"] && schtasks("/run", "/tn", taskName) == nil {
+		return "LibreHardwareMonitor started."
 	}
 	dir := os.Getenv("ProgramFiles")
 	for _, app := range []struct{ name, folder, exe, hint string }{

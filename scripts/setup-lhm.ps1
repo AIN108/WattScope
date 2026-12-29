@@ -74,5 +74,14 @@ $rule = 'WattScope - block LibreHardwareMonitor web server'
 if (-not (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName $rule -Direction Inbound -Protocol TCP -LocalPort 8085 -Action Block | Out-Null
 }
+# WattScope가 확인 창 없이 시작할 수 있게 예약 작업을 등록합니다(자동 실행 트리거는 없음).
+# 실행 파일은 관리자만 바꿀 수 있는 Program Files에 있습니다.
+$exePath = Join-Path $target 'LibreHardwareMonitor.exe'
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+Register-ScheduledTask -TaskName 'WattScope-LHM' -Force `
+    -Action (New-ScheduledTaskAction -Execute $exePath -WorkingDirectory $target) `
+    -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest) `
+    -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)) | Out-Null
+
 # 이미 관리자 권한이므로 추가 확인 창 없이 바로 실행합니다.
 Start-Process (Join-Path $target 'LibreHardwareMonitor.exe') -WorkingDirectory $target

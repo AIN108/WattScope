@@ -26,8 +26,3 @@ func encodedSetup() string {
 func webServerEnabled(config []byte) bool {
 	return strings.Contains(string(config), `key="runWebServerMenuItem" value="true"`)
 }
-
-func yes(answer string) bool {
-	a := strings.ToLower(strings.TrimSpace(answer))
-	return a == "y" || a == "yes"
-}

@@ -26,10 +26,7 @@ func TestEncodedSetup(t *testing.T) {
 		t.Fatal("command line too long", n)
 	}
 }
-func TestSetupAnswers(t *testing.T) {
-	if !yes(" Y\r\n") || yes("") || yes("n\n") {
-		t.Fatal("answer")
-	}
+func TestWebServerSetting(t *testing.T) {
 	if !webServerEnabled([]byte(`<add key="runWebServerMenuItem" value="true" />`)) || webServerEnabled(nil) {
 		t.Fatal("config")
 	}
