@@ -9,7 +9,7 @@ import (
 func quietSample(i int, cpu float64) sample {
 	f := fixture(i)
 	f.total, f.idle = 1000*uint64(i), 950*uint64(i) // 5% busy
-	f.proc = map[uint32]process{3: {"game.exe", 3, 40 * uint64(i)}}
+	f.proc = map[uint32]process{3: {"game.exe", 3, 40 * uint64(i), 40 * uint64(i)}}
 	f.gpu = map[uint32]float64{3: 1}
 	f.cpuPower, f.gpuPower = number(cpu), number(20)
 	return f

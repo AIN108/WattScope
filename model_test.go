@@ -18,7 +18,7 @@ func check(t *testing.T, got *float64, want float64) {
 func fixture(i int) sample {
 	n := uint64(i)
 	return sample{t: time.Unix(int64(i), 0), total: 1000 * n, idle: 500 * n, proc: map[uint32]process{
-		1: {"Browser.exe", 1, n * 100}, 2: {"browser.exe", 2, n * 100}, 3: {"game.exe", 3, n * 300}},
+		1: {"Browser.exe", 1, n * 100, 0}, 2: {"browser.exe", 2, n * 100, 0}, 3: {"game.exe", 3, n * 300, 0}},
 		gpu: map[uint32]float64{1: 10, 3: 90}, gpuValid: true, cpuPower: number(60), gpuPower: number(120)}
 }
 func newTestMeter() meter { return meter{cfg: Config{CPUIdle: number(10), GPUIdle: number(20)}} }
@@ -53,7 +53,7 @@ func TestSleepAndReuse(t *testing.T) {
 		t.Fatal("sleep charged")
 	}
 	f := fixture(101)
-	f.proc[3] = process{"new", 400, 999999}
+	f.proc[3] = process{"new", 400, 999999, 0}
 	s = m.update(f)
 	check(t, s.W, 30)
 	check(t, s.Unassigned, 120)

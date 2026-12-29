@@ -108,7 +108,7 @@ func (c *collector) processes() map[uint32]process {
 			if name == "" {
 				name = fmt.Sprintf("PID %d", id)
 			}
-			out[id] = process{name, le.Uint64(entry[32:]), le.Uint64(entry[40:]) + le.Uint64(entry[48:])}
+			out[id] = process{name, le.Uint64(entry[32:]), le.Uint64(entry[40:]) + le.Uint64(entry[48:]), le.Uint64(entry[24:])}
 		}
 		next := le.Uint32(entry)
 		if next == 0 {

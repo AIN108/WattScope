@@ -4,7 +4,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -32,6 +34,49 @@ func TestAdapters(t *testing.T) {
 		t.Fatal("DXGI enumeration failed")
 	}
 	t.Logf("adapters %+v, targets %q", all, targetAdapters(all, false))
+}
+
+// The cycle count read from the process list must be the one Windows reports
+// for the same process; a wrong offset would be off by orders of magnitude.
+func TestProcessCycles(t *testing.T) {
+	get := kernel.NewProc("QueryProcessCycleTime")
+	self, err := syscall.GetCurrentProcess()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for stop := time.Now().Add(200 * time.Millisecond); time.Now().Before(stop); {
+	}
+	var before, after uint64
+	get.Call(uintptr(self), uintptr(unsafe.Pointer(&before)))
+	got := (&collector{}).processes()[uint32(os.Getpid())].cycles
+	get.Call(uintptr(self), uintptr(unsafe.Pointer(&after)))
+	if before == 0 || got < before/2 || got > after*2 {
+		t.Fatalf("cycles %d, Windows reports %d..%d", got, before, after)
+	}
+}
+
+// Threads that have exited must stay in the count, or a process that replaces
+// its worker threads would lose their share of the split.
+func TestExitedThreadCycles(t *testing.T) {
+	query := kernel.NewProc("QueryThreadCycleTime")
+	current := kernel.NewProc("GetCurrentThread")
+	read := func() uint64 { return (&collector{}).processes()[uint32(os.Getpid())].cycles }
+	before := read()
+	done := make(chan uint64)
+	go func() {
+		runtime.LockOSThread() // the thread ends with this goroutine
+		for stop := time.Now().Add(300 * time.Millisecond); time.Now().Before(stop); {
+		}
+		thread, _, _ := current.Call()
+		var n uint64
+		query.Call(thread, uintptr(unsafe.Pointer(&n)))
+		done <- n
+	}()
+	spent := <-done
+	time.Sleep(500 * time.Millisecond)
+	if got := read() - before; spent == 0 || got < spent*9/10 {
+		t.Fatalf("process grew by %d cycles, exited thread used %d", got, spent)
+	}
 }
 
 // The setup script must parse and write settings on Windows PowerShell 5.1.

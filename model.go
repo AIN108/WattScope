@@ -25,6 +25,7 @@ func (c Config) valid() bool {
 type process struct {
 	name           string
 	created, ticks uint64
+	cycles         uint64 // 0 when unavailable
 }
 type sample struct {
 	t                        time.Time
@@ -96,6 +97,16 @@ func increment(w, idle *float64, model, load float64, available bool) *float64 {
 	return number(math.Max(0, *w-*idle))
 }
 
+// same reports whether both records belong to one running process.
+func same(before, now process) bool {
+	return before.created == now.created && before.ticks <= now.ticks
+}
+func cycleDelta(before, now process) uint64 {
+	if now.cycles < before.cycles {
+		return 0
+	}
+	return now.cycles - before.cycles
+}
 func (m *meter) update(s sample) Snapshot {
 	old := m.prev
 	m.prev = s
@@ -126,6 +137,17 @@ func (m *meter) update(s sample) Snapshot {
 	if s.gpuValid {
 		out.GPU = number(gpuSum)
 	}
+	// Clock ticks (15.6 ms) decide how much CPU time belongs to processes. Cycle
+	// counts, taken at every context switch, decide the split between them, so
+	// that short bursts between ticks are not lost.
+	var ticks, cycles uint64
+	for id, p := range s.proc {
+		if before, ok := old.proc[id]; id != 0 && ok && same(before, p) {
+			ticks += p.ticks - before.ticks
+			cycles += cycleDelta(before, p)
+		}
+	}
+	charged := 100 * float64(ticks) / capacity
 	for id, p := range s.proc {
 		if id == 0 {
 			continue
@@ -137,8 +159,11 @@ func (m *meter) update(s sample) Snapshot {
 			groups[key] = r
 		}
 		r.Count++
-		if before, ok := old.proc[id]; ok && before.created == p.created && before.ticks <= p.ticks {
+		if before, ok := old.proc[id]; ok && same(before, p) {
 			u := 100 * float64(p.ticks-before.ticks) / capacity
+			if cycles > 0 {
+				u = charged * float64(cycleDelta(before, p)) / float64(cycles)
+			}
 			r.CPU += u
 			cpuSum += u
 			if s.gpuValid {
