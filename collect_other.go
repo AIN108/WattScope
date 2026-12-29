@@ -9,5 +9,5 @@ type collector struct{}
 func newCollector() *collector  { return &collector{} }
 func (*collector) read() sample { return sample{} }
 func (*collector) close()       {}
-func startSensors() string       { return "" }
+func startSensors() string      { return "" }
 func launch(string) error       { return errors.New("Windows x64 required") }
