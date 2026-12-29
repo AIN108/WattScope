@@ -2,7 +2,7 @@
 
 Windows 10/11 x64용 프로그램별 소비전력 추정기입니다. 1초마다 CPU 사용 시간과 GPU 엔진 활동을 읽고, 유휴 상태보다 늘어난 전력을 실행 파일별로 나누어 표시합니다. 외부 전력계나 클라우드 계정은 필요하지 않습니다. **모든 프로그램별 W와 Wh는 추정치입니다.**
 
-**[Windows x64 실행 파일 다운로드](https://github.com/AIN108/WattScope/raw/refs/heads/main/downloads/WattScope-v0.1.0-win-x64.zip)** · v0.1.0 · [SHA-256](downloads/SHA256SUMS.txt)
+**[Windows x64 실행 파일 다운로드](https://github.com/AIN108/WattScope/raw/refs/heads/main/downloads/WattScope-v0.1.1-win-x64.zip)** · v0.1.1 · [SHA-256](downloads/SHA256SUMS.txt)
 
 ## 시작하기
 
