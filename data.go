@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -37,7 +38,8 @@ func powers(b []byte) (cpu, gpu *float64) {
 		return nil, nil
 	}
 	off, stride, n := int(le.Uint32(b[32:])), int(le.Uint32(b[36:])), int(le.Uint32(b[40:]))
-	var cpus, gpus int
+	var cpus, smus, gpus int
+	var smu *float64
 	for i := 0; i < n; i++ {
 		e := b[off+i*stride : off+(i+1)*stride]
 		if le.Uint32(e) != 5 || cstring(e[268:284]) != "W" {
@@ -48,15 +50,21 @@ func powers(b []byte) (cpu, gpu *float64) {
 			continue
 		}
 		switch cstring(e[12:140]) {
-		case "CPU Package Power", "CPU Package Power (SMU)":
+		case "CPU Package Power":
 			cpu = number(w)
 			cpus++
+		case "CPU Package Power (SMU)":
+			smu = number(w)
+			smus++
 		case "GPU Power":
 			gpu = number(w)
 			gpus++
 		}
 	}
-	if cpus != 1 {
+	// Prefer the plain reading; SMU is the fallback. Duplicates of one label are ambiguous.
+	if cpus == 0 && smus == 1 {
+		cpu = smu
+	} else if cpus != 1 {
 		cpu = nil
 	}
 	if gpus != 1 {
@@ -71,4 +79,60 @@ func engineID(name string) (uint32, string, bool) {
 	}
 	pid, err := strconv.ParseUint(parts[1], 10, 32)
 	return uint32(pid), parts[3] + "_" + parts[4] + "_" + parts[6], err == nil
+}
+
+type adapter struct {
+	vendor, low uint32
+	high        int32
+	software    bool
+}
+
+// targetAdapter returns the engineID LUID prefix of the GPU whose power is read:
+// the only NVIDIA adapter, else the only hardware adapter, else "" (unknown).
+func targetAdapter(all []adapter) string {
+	var hardware, nvidia []adapter
+	for _, a := range all {
+		if a.software {
+			continue
+		}
+		hardware = append(hardware, a)
+		if a.vendor == 0x10de {
+			nvidia = append(nvidia, a)
+		}
+	}
+	if len(nvidia) == 1 {
+		hardware = nvidia
+	}
+	if len(hardware) != 1 {
+		return ""
+	}
+	return fmt.Sprintf("0x%08x_0x%08x_", uint32(hardware[0].high), hardware[0].low)
+}
+
+type engineRate struct {
+	pid  uint32
+	luid string
+	rate float64
+	ok   bool
+}
+
+// gpuUsage sums engine rates per process for one adapter. Without a target it
+// accepts a single adapter only; matched is false when the target has no rows.
+func gpuUsage(rows []engineRate, target string) (util map[uint32]float64, matched, mixed bool) {
+	util = map[uint32]float64{}
+	seen := ""
+	for _, r := range rows {
+		if target != "" {
+			if !strings.HasPrefix(r.luid, target) {
+				continue
+			}
+		} else if seen != "" && seen != r.luid {
+			return nil, false, true
+		}
+		seen, matched = r.luid, true
+		if r.ok && r.rate >= 0 && r.rate <= 100.01 {
+			util[r.pid] += r.rate
+		}
+	}
+	return util, matched, false
 }

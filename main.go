@@ -91,7 +91,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c = a.m.cfg
 		}
 		a.m = meter{cfg: c}
-		a.state = Snapshot{Config: c}
+		a.state = Snapshot{Config: c, Paused: a.state.Paused}
 	case "/pause":
 		a.state.Paused = true
 	case "/resume":
@@ -187,7 +187,7 @@ func main() {
 		}
 	}()
 	url := "http://" + a.host + "/#" + a.key
-	fmt.Println("WattScope 0.1.0   |   Local only   |   Ctrl+C to quit")
+	fmt.Println("WattScope 0.1.1   |   Local only   |   Ctrl+C to quit")
 	fmt.Println("Keep this window open. Private dashboard URL:")
 	fmt.Println(url)
 	if runtime.GOOS == "windows" {

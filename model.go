@@ -61,6 +61,8 @@ type meter struct {
 	seconds float64
 	energy  map[string]float64
 	history []Point
+	rows    []Row
+	names   map[string]string
 }
 
 func number(x float64) *float64 { return &x }
@@ -94,13 +96,14 @@ func (m *meter) update(s sample) Snapshot {
 	out := Snapshot{Config: m.cfg, T: s.t.UnixMilli(), CPUW: s.cpuPower, GPUW: s.gpuPower, GPUName: s.gpuName, GPUSource: s.gpuSource, Note: s.note, Seconds: m.seconds, Engines: s.gpuValid}
 	dt := s.t.Sub(old.t).Seconds()
 	if m.energy == nil {
-		m.energy = make(map[string]float64)
+		m.energy, m.names = make(map[string]float64), make(map[string]string)
 	}
 	if dt <= 0 || dt > 4 || s.total <= old.total || old.proc == nil || s.proc == nil || s.idle < old.idle {
 		m.history = nil
 		if !old.t.IsZero() && out.Note == "" {
 			out.Note = "측정 간격이 끊겨 해당 구간을 제외했습니다."
 		}
+		m.carry(&out)
 		return out
 	}
 	out.Ready = true
@@ -161,6 +164,7 @@ func (m *meter) update(s sample) Snapshot {
 			*out.W += *r.W
 			if *r.W > 0 {
 				m.energy[key] += *r.W * dt / 3600
+				m.names[key] = r.Name
 			}
 		}
 	}
@@ -169,7 +173,7 @@ func (m *meter) update(s sample) Snapshot {
 	}
 	for name, wh := range m.energy {
 		if groups[name] == nil {
-			groups[name] = &Row{Name: name}
+			groups[name] = &Row{Name: m.names[name]}
 		}
 		groups[name].Wh = number(wh)
 		out.Wh = plus(out.Wh, number(wh))
@@ -193,10 +197,24 @@ func (m *meter) update(s sample) Snapshot {
 		}
 		return a.Name < b.Name
 	})
+	m.rows = out.Rows
 	m.history = append(m.history, Point{s.t.UnixMilli(), out.CPUExtra, out.GPUExtra})
 	for len(m.history) > 0 && m.history[0].T < out.T-60000 {
 		m.history = m.history[1:]
 	}
 	out.History = append([]Point(nil), m.history...)
 	return out
+}
+
+// carry keeps the last list and accumulated energy in a snapshot that has no new
+// measurement. Current rates are left empty.
+func (m *meter) carry(out *Snapshot) {
+	for _, r := range m.rows {
+		r.CPU, r.GPU = 0, 0
+		r.CPUW, r.GPUW, r.W = nil, nil, nil
+		out.Rows = append(out.Rows, r)
+	}
+	for _, wh := range m.energy {
+		out.Wh = plus(out.Wh, number(wh))
+	}
 }

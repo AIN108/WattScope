@@ -141,7 +141,7 @@ function rows(){
  for(const r of list){
   const tr=document.createElement('tr');const cell=t=>{const td=tr.insertCell();td.textContent=t;return td};
   cell(r.Name+(r.Count>1?' × '+r.Count:r.Count?'':' · 종료됨')).title=r.Name;
-  cell(r.Count?fmt(r.CPU):'—');cell(r.Count&&data.Engines?fmt(r.GPU):'—');cell(fmt(r.CPUW));cell(fmt(r.GPUW));cell(fmt(r.W));
+  cell(r.Count&&data.Ready?fmt(r.CPU):'—');cell(r.Count&&data.Ready&&data.Engines?fmt(r.GPU):'—');cell(fmt(r.CPUW));cell(fmt(r.GPUW));cell(fmt(r.W));
   const td=cell('—');
   if(data.W>0&&r.W!=null){const bar=document.createElement('div');bar.className='bar';bar.title=fmt(100*r.W/data.W,1,'%');
    for(const [cls,v] of [['cpu',r.CPUW],['gpu',r.GPUW]]){const b=document.createElement('i');b.className=cls;b.style.width=100*(v||0)/data.W+'%';bar.append(b)}
@@ -214,7 +214,7 @@ $('csv').onclick=()=>{
  if(!data?.Rows)return;
  const csv=[['snapshot_local','session_s','program','processes','cpu_pct','gpu_engine_sum','cpu_W_est','gpu_W_est','assigned_W_est','assigned_Wh_est','cpu_source','gpu_source','demo']];
  const ts=new Date(data.T).toLocaleString('sv-SE');
- for(const r of data.Rows)csv.push([ts,data.Seconds,r.Name,r.Count,r.Count?r.CPU:null,r.Count&&data.Engines?r.GPU:null,r.CPUW,r.GPUW,r.W,r.Wh,$('cpuSrc').textContent,$('gpuSrc').textContent,data.Demo]);
+ for(const r of data.Rows)csv.push([ts,data.Seconds,r.Name,r.Count,r.Count&&data.Ready?r.CPU:null,r.Count&&data.Ready&&data.Engines?r.GPU:null,r.CPUW,r.GPUW,r.W,r.Wh,$('cpuSrc').textContent,$('gpuSrc').textContent,data.Demo]);
  const quote=x=>{let s=String(x??'');if(typeof x=='string'&&/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
  const file=new Blob(['\ufeff',csv.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='WattScope-'+data.T+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
