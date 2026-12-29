@@ -1,6 +1,13 @@
 ﻿# LibreHardwareMonitor 설치와 웹 서버 설정을 한 번에 합니다. 관리자 권한이 필요합니다.
 param([string]$ConfigPath)  # 지정하면 설정 파일만 씁니다(테스트용).
 $ErrorActionPreference = 'Stop'
+# 오류가 나면 내용을 읽을 수 있게 창을 열어 둡니다.
+trap {
+    Write-Host $_ -ForegroundColor Red
+    if ($ConfigPath) { exit 1 }
+    Read-Host 'Enter를 누르면 닫습니다' | Out-Null
+    exit 1
+}
 
 function Set-LhmConfig([string]$Path) {
     $doc = New-Object System.Xml.XmlDocument
@@ -22,7 +29,7 @@ function Set-LhmConfig([string]$Path) {
 if ($ConfigPath) { Set-LhmConfig $ConfigPath; exit 0 }
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin) { throw '관리자 권한으로 실행하세요(setup-lhm.cmd).' }
+if (-not $admin) { throw '관리자 권한으로 실행하세요.' }
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget이 없습니다. Microsoft Store의 "앱 설치 관리자"를 설치하세요.' }
 if (Get-Process LibreHardwareMonitor -ErrorAction SilentlyContinue) { throw 'LibreHardwareMonitor를 트레이에서 종료한 뒤 다시 실행하세요.' }
 
@@ -51,4 +58,5 @@ $rule = 'WattScope - block LibreHardwareMonitor web server'
 if (-not (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName $rule -Direction Inbound -Protocol TCP -LocalPort 8085 -Action Block | Out-Null
 }
-Write-Host '설정 완료. WattScope를 실행하면 LibreHardwareMonitor가 함께 시작됩니다.'
+# 이미 관리자 권한이므로 추가 확인 창 없이 바로 실행합니다.
+Start-Process (Join-Path $target 'LibreHardwareMonitor.exe') -WorkingDirectory $target

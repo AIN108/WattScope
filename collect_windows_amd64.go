@@ -14,12 +14,16 @@ import (
 var kernel = syscall.NewLazyDLL("kernel32.dll")
 
 func systemDLL(name string) *syscall.LazyDLL {
+	return syscall.NewLazyDLL(filepath.Join(systemDir(), name))
+}
+
+func systemDir() string {
 	var buf [1024]uint16
 	n, _, _ := kernel.NewProc("GetSystemDirectoryW").Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	if n == 0 || n >= uintptr(len(buf)) {
 		panic("Windows system directory unavailable")
 	}
-	return syscall.NewLazyDLL(filepath.Join(syscall.UTF16ToString(buf[:n]), name))
+	return syscall.UTF16ToString(buf[:n])
 }
 
 var (
