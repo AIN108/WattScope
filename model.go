@@ -34,6 +34,7 @@ type sample struct {
 	gpuValid                 bool
 	cpuPower, gpuPower       *float64
 	gpuName, gpuSource, note string
+	cpuSource                string
 }
 type Row struct {
 	Name              string
@@ -51,6 +52,7 @@ type Snapshot struct {
 	Seconds                                                     float64
 	CPU, GPU, CPUW, GPUW, W, Wh, CPUExtra, GPUExtra, Unassigned *float64
 	GPUName, GPUSource, Note                                    string
+	CPUSource                                                   string
 	Rows                                                        []Row
 	History                                                     []Point
 	Ready, Engines, Paused                                      bool
@@ -93,7 +95,7 @@ func increment(w, idle *float64, model, load float64, available bool) *float64 {
 func (m *meter) update(s sample) Snapshot {
 	old := m.prev
 	m.prev = s
-	out := Snapshot{Config: m.cfg, T: s.t.UnixMilli(), CPUW: s.cpuPower, GPUW: s.gpuPower, GPUName: s.gpuName, GPUSource: s.gpuSource, Note: s.note, Seconds: m.seconds, Engines: s.gpuValid}
+	out := Snapshot{Config: m.cfg, T: s.t.UnixMilli(), CPUW: s.cpuPower, GPUW: s.gpuPower, GPUName: s.gpuName, GPUSource: s.gpuSource, CPUSource: s.cpuSource, Note: s.note, Seconds: m.seconds, Engines: s.gpuValid}
 	dt := s.t.Sub(old.t).Seconds()
 	if m.energy == nil {
 		m.energy, m.names = make(map[string]float64), make(map[string]string)

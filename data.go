@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -87,9 +88,11 @@ type adapter struct {
 	software    bool
 }
 
-// targetAdapter returns the engineID LUID prefix of the GPU whose power is read:
-// the only NVIDIA adapter, else the only hardware adapter, else "" (unknown).
-func targetAdapter(all []adapter) string {
+// targetAdapters returns the engineID LUID prefixes of the GPU whose power is
+// read: the NVIDIA adapter, else the only hardware adapter, else none (unknown).
+// Windows can list one card more than once; when NVML reports a single device
+// (oneNVIDIA), every NVIDIA entry belongs to it.
+func targetAdapters(all []adapter, oneNVIDIA bool) []string {
 	var hardware, nvidia []adapter
 	for _, a := range all {
 		if a.software {
@@ -100,13 +103,16 @@ func targetAdapter(all []adapter) string {
 			nvidia = append(nvidia, a)
 		}
 	}
-	if len(nvidia) == 1 {
+	if len(nvidia) == 1 || len(nvidia) > 1 && oneNVIDIA {
 		hardware = nvidia
+	} else if len(hardware) != 1 {
+		return nil
 	}
-	if len(hardware) != 1 {
-		return ""
+	var out []string
+	for _, a := range hardware {
+		out = append(out, fmt.Sprintf("0x%08x_0x%08x_", uint32(a.high), a.low))
 	}
-	return fmt.Sprintf("0x%08x_0x%08x_", uint32(hardware[0].high), hardware[0].low)
+	return out
 }
 
 type engineRate struct {
@@ -116,14 +122,14 @@ type engineRate struct {
 	ok   bool
 }
 
-// gpuUsage sums engine rates per process for one adapter. Without a target it
+// gpuUsage sums engine rates per process for the target GPU. Without a target it
 // accepts a single adapter only; matched is false when the target has no rows.
-func gpuUsage(rows []engineRate, target string) (util map[uint32]float64, matched, mixed bool) {
+func gpuUsage(rows []engineRate, targets []string) (util map[uint32]float64, matched, mixed bool) {
 	util = map[uint32]float64{}
 	seen := ""
 	for _, r := range rows {
-		if target != "" {
-			if !strings.HasPrefix(r.luid, target) {
+		if len(targets) > 0 {
+			if !slices.ContainsFunc(targets, func(t string) bool { return strings.HasPrefix(r.luid, t) }) {
 				continue
 			}
 		} else if seen != "" && seen != r.luid {

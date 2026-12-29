@@ -50,6 +50,11 @@ td:first-child{max-width:285px;overflow:hidden;text-overflow:ellipsis}
 td:nth-child(4){color:var(--cpu)}td:nth-child(5){color:var(--gpu)}
 td:nth-child(6){font-weight:700}
 tr:hover{background:#192434}
+th button{background:none;border:0;border-radius:4px;padding:0;color:inherit;font-size:inherit}
+th button:hover{background:none;color:var(--ink)}
+th[aria-sort] button{color:var(--ink)}
+th[aria-sort=ascending] button::after{content:" ▲"}
+th[aria-sort=descending] button::after{content:" ▼"}
 .bar{display:flex;align-items:center;width:100%;height:6px;background:#273340;border-radius:6px;overflow:hidden;min-width:80px}
 .bar i{display:block;height:100%}
 tfoot td,.under{padding:13px 20px;color:var(--dim);font-size:12px;border-top:1px solid var(--edge)}
@@ -83,8 +88,8 @@ hr{border:none;border-top:1px solid var(--edge);margin:18px 0}
 </div>
 <section class="panel tablePanel">
 <div class="tools"><div class="title"><h1>프로그램별 추정치</h1><small id="count"></small></div>
-<div class="actions"><input id="filter" type="search" placeholder="실행 파일 검색" aria-label="실행 파일 검색"><select id="sort" aria-label="정렬"><option value="W">현재 전력순</option><option value="Wh">누적 전력량순</option><option value="CPU">CPU 사용률순</option><option value="GPU">GPU 활동순</option><option value="Name">이름순</option></select><button id="csv">CSV 저장</button></div></div>
-<div class="scroll"><table><thead><tr><th>프로그램</th><th>CPU %</th><th title="여러 GPU 엔진의 사용률을 더한 값으로 100을 초과할 수 있습니다.">GPU 활동¹</th><th>CPU W</th><th>GPU W</th><th>합계 W</th><th>전력 비중</th><th>누적 Wh</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="actions"><input id="filter" type="search" placeholder="실행 파일 검색" aria-label="실행 파일 검색"><button id="csv">CSV 저장</button></div></div>
+<div class="scroll"><table><thead><tr><th data-sort="Name"><button type="button">프로그램</button></th><th data-sort="CPU"><button type="button">CPU %</button></th><th data-sort="GPU" title="여러 GPU 엔진의 사용률을 더한 값으로 100을 초과할 수 있습니다."><button type="button">GPU 활동¹</button></th><th data-sort="CPUW"><button type="button">CPU W</button></th><th data-sort="GPUW"><button type="button">GPU W</button></th><th data-sort="W" aria-sort="descending"><button type="button">합계 W</button></th><th data-sort="Share"><button type="button">전력 비중</button></th><th data-sort="Wh"><button type="button">누적 Wh</button></th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="under">¹ GPU 엔진별 사용률의 합으로 100을 넘을 수 있습니다. 같은 실행 파일명은 한 줄로 묶습니다. ‘—’는 계산 불가이며 합계에는 계산 가능한 항목만 포함됩니다.</div>
 </section>
 <footer><span>이 PC에서만 처리 · 1초 간격 · 본체 전체 소비전력은 포함하지 않습니다.</span><span id="device"></span></footer>
@@ -106,7 +111,7 @@ hr{border:none;border-top:1px solid var(--edge);margin:18px 0}
 <script>
 'use strict';
 const $=id=>document.getElementById(id), key=location.hash.slice(1);
-let data,ended=false,cal=null,loading=false;
+let data,ended=false,cal=null,loading=false,sortKey='W',sortDir=-1;
 const fmt=(v,n=1,u='')=>v==null?'—':v.toFixed(n)+u;
 function clock(s){return [Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s)%60].map(x=>String(x).padStart(2,'0')).join(':')}
 async function api(path,body){
@@ -134,9 +139,15 @@ function plot(){
 }
 function rows(){
  if(!data)return;
- const q=$('filter').value.trim().toLowerCase(),sort=$('sort').value;
+ const q=$('filter').value.trim().toLowerCase();
  const list=(data.Rows||[]).filter(r=>r.Name.toLowerCase().includes(q));
- if(sort!='W')list.sort((a,b)=>sort=='Name'?a.Name.localeCompare(b.Name):(b[sort]??-1)-(a[sort]??-1));
+ // 값이 없는 행은 정렬 방향과 관계없이 아래에 둔다.
+ const val=r=>sortKey=='Share'?r.W:(sortKey=='CPU'||sortKey=='GPU')&&!r.Count?null:r[sortKey];
+ list.sort((a,b)=>{
+  if(sortKey=='Name')return sortDir*a.Name.localeCompare(b.Name);
+  const x=val(a),y=val(b);
+  return x==null||y==null?(x==null)-(y==null):sortDir*(x-y)
+ });
  $('count').textContent=list.length+'개';const frag=document.createDocumentFragment();
  for(const r of list){
   const tr=document.createElement('tr');const cell=t=>{const td=tr.insertCell();td.textContent=t;return td};
@@ -161,7 +172,7 @@ function render(){
  $('cwat').textContent=fmt(d.CPUExtra,1,' W');$('gwat').textContent=fmt(d.GPUExtra,1,' W');
  const included=[d.CPUExtra!=null?'CPU':'',d.GPUExtra!=null&&d.Engines?'GPU':''].filter(Boolean);
  $('scope').textContent=included.length?included.join(' + ')+' · 유휴 제외 · 추정값':'배분 대기 중';
- $('cpuSrc').textContent='CPU  '+(c.CPUModel?'수동 모델':d.CPUW!=null?(d.Demo?'예시':'HWiNFO')+' '+fmt(d.CPUW,1,' W'):'센서 미연결');
+ $('cpuSrc').textContent='CPU  '+(c.CPUModel?'수동 모델':d.CPUW!=null?d.CPUSource+' '+fmt(d.CPUW,1,' W'):'센서 미연결');
  $('gpuSrc').textContent='GPU  '+(c.GPUModel?'수동 모델':d.GPUW!=null?d.GPUSource+' '+fmt(d.GPUW,1,' W'):'센서 미연결');
  $('sensor').textContent=$('cpuSrc').textContent+'  /  '+$('gpuSrc').textContent;
  $('device').textContent=d.GPUName;
@@ -169,7 +180,7 @@ function render(){
  if(d.Note)warn.push(d.Note);
  if(d.Ready&&!d.Engines&&!d.Note)warn.push('GPU 엔진별 사용률을 읽지 못해 GPU 전력 배분을 제외했습니다.');
  if(d.Ready&&((!c.CPUModel&&d.CPUW!=null&&c.CPUIdle==null)||(!c.GPUModel&&d.GPUW!=null&&c.GPUIdle==null)))warn.push('전력 설정에서 15초 유휴 보정을 진행한 뒤 적용하세요.');
- if(d.Ready&&!c.CPUModel&&d.CPUW==null)warn.push('CPU는 HWiNFO의 Shared Memory Support를 켜거나 전력 설정에서 수동 모델을 입력하세요.');
+ if(d.Ready&&!c.CPUModel&&d.CPUW==null)warn.push('CPU 센서가 없습니다. LibreHardwareMonitor의 Remote Web Server(포트 8085)를 켜거나, HWiNFO64의 Shared Memory Support를 켜거나(무료판은 12시간 후 꺼짐), 전력 설정에서 수동 모델을 입력하세요.');
  if(d.Ready&&!c.GPUModel&&d.GPUW==null&&d.Engines)warn.push('GPU 전력이 없습니다. 수동 모델을 사용할 수 있습니다.');
  $('warning').hidden=!warn.length;$('warning').textContent=warn.join(' ');
  if(cal&&d.T&&d.T!==cal.last&&!d.Paused&&d.Ready){
@@ -209,7 +220,12 @@ $('apply').onclick=async()=>{
  let c={};for(const k of Object.keys(data.Config)){const el=$(k);if(!el.reportValidity())return;c[k]=el.value===''?(k.endsWith('Idle')?null:0):Number(el.value)}
  if(await action('settings',c))$('config').close()
 };
-$('filter').oninput=rows;$('sort').onchange=rows;
+$('filter').oninput=rows;
+for(const th of document.querySelectorAll('th[data-sort]'))th.onclick=()=>{
+ const k=th.dataset.sort;sortDir=k==sortKey?-sortDir:k=='Name'?1:-1;sortKey=k;
+ for(const h of document.querySelectorAll('th[data-sort]'))h.removeAttribute('aria-sort');
+ th.setAttribute('aria-sort',sortDir>0?'ascending':'descending');rows()
+};
 $('csv').onclick=()=>{
  if(!data?.Rows)return;
  const csv=[['snapshot_local','session_s','program','processes','cpu_pct','gpu_engine_sum','cpu_W_est','gpu_W_est','assigned_W_est','assigned_Wh_est','cpu_source','gpu_source','demo']];

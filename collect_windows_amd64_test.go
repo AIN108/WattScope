@@ -27,5 +27,5 @@ func TestAdapters(t *testing.T) {
 	if len(all) == 0 {
 		t.Fatal("DXGI enumeration failed")
 	}
-	t.Logf("adapters %+v, target %q", all, targetAdapter(all))
+	t.Logf("adapters %+v, targets %q", all, targetAdapters(all, false))
 }

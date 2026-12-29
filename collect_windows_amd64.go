@@ -73,8 +73,9 @@ type collector struct {
 	lastPoll               uint64
 	changed                time.Time
 	retry                  time.Time
-	target                 string
+	targets                []string
 	scanned                time.Time
+	lhm                    *lhmClient
 }
 
 func (c *collector) processes() map[uint32]process {
@@ -171,18 +172,18 @@ func (c *collector) engines(s *sample) {
 			rows = append(rows, engineRate{id, luid, math.Float64frombits(le.Uint64(v[16:])), le.Uint32(v[8:]) <= 1})
 		}
 	}
-	util, matched, mixed := gpuUsage(rows, c.target)
+	util, matched, mixed := gpuUsage(rows, c.targets)
 	// A driver restart changes the LUID, so look the adapter up again.
-	if c.target != "" && !matched && len(rows) > 0 && time.Since(c.scanned) > 10*time.Second {
+	if len(c.targets) > 0 && !matched && len(rows) > 0 && time.Since(c.scanned) > 10*time.Second {
 		c.scanAdapters()
-		util, matched, mixed = gpuUsage(rows, c.target)
+		util, matched, mixed = gpuUsage(rows, c.targets)
 	}
 	if mixed {
 		s.note = "GPU가 여러 개이고 측정 대상을 특정할 수 없어 GPU별 배분을 보류했습니다."
 		return
 	}
 	// With a known target, no rows for it means no process is using it.
-	if len(util) > 0 || (c.target != "" && len(rows) > 0) {
+	if len(util) > 0 || (len(c.targets) > 0 && len(rows) > 0) {
 		s.gpu = util
 		s.gpuValid = true
 	}
@@ -268,6 +269,13 @@ func (c *collector) read() sample {
 	if s.gpuPower != nil {
 		s.gpuSource = "HWiNFO"
 	}
+	if s.cpuPower != nil {
+		s.cpuSource = "HWiNFO"
+	}
+	// LibreHardwareMonitor has no sharing time limit, so it takes precedence.
+	if w := c.lhm.cpuPower(); w != nil {
+		s.cpuPower, s.cpuSource = w, "LibreHardwareMonitor"
+	}
 	if c.nvPower != nil {
 		var mw uint32
 		if r, _, _ := c.nvPower.Call(c.device, uintptr(unsafe.Pointer(&mw))); r == 0 && mw > 0 && mw <= 2500000 {
@@ -281,14 +289,15 @@ func (c *collector) read() sample {
 	return s
 }
 func newCollector() *collector {
-	c := &collector{}
+	c := &collector{lhm: newLHM(lhmURL)}
 	c.initGPU()
 	c.scanAdapters()
+	fmt.Printf("GPU adapters: %+v\nGPU targets: %q (NVML %t)\n", adapters(), c.targets, c.nvPower != nil)
 	return c
 }
 func (c *collector) scanAdapters() {
 	c.scanned = time.Now()
-	c.target = targetAdapter(adapters())
+	c.targets = targetAdapters(adapters(), c.nvPower != nil)
 }
 func (c *collector) close() {
 	c.endCounters()
