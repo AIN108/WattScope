@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WattScope · 프로그램별 전력</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1017;--panel:#131a24;--edge:#27313f;--ink:#f1f5fa;--dim:#9eafc4;--cpu:#82acff;--gpu:#58dcbc;--warm:#ffcb80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+main{width:min(1210px,95%);margin:auto;padding:24px 0 32px}
+header,.line,.actions,.tools,.title,.metric,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.line,.tools{justify-content:space-between}
+header{padding-bottom:22px}
+.brand{font-size:22px;font-weight:700;letter-spacing:-.7px}
+.logo{width:33px;height:33px}
+.title{gap:10px}
+small,.hint,footer,label{color:var(--dim);font-size:12px}
+.badge{color:var(--gpu);background:#15332f;padding:4px 10px;border-radius:20px;font-size:12px}
+.badge.off,#warning{color:var(--warm);background:#30261a}
+#warning{padding:11px 16px;border-radius:10px;margin-bottom:15px}
+button,input,select{font:inherit;color:inherit;background:#19222f;border:1px solid #334053;border-radius:8px;padding:8px 13px}
+button,select{cursor:pointer;font-size:13px}
+button:hover,select:hover{background:#25344a}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--cpu)}
+.primary{color:#062922;background:var(--gpu);border-color:transparent;font-weight:700}
+.primary:hover{background:#8beed7}
+#quit{background:transparent;color:var(--dim)}
+h1,h2,p{margin:0}h1{font-size:19px}h2{font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(290px,1fr) minmax(0,2fr);gap:16px}
+.panel,dialog{background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:20px}
+.big{font-weight:600;font-size:44px;letter-spacing:-1px;line-height:1.45}
+.unit{color:var(--dim);font-size:16px}
+.metric{align-items:baseline;gap:6px}
+.totals{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--edge);padding-top:14px;margin-top:16px;gap:10px}
+.val{font-size:18px;font-weight:600;display:block}
+.legend{font-size:13px;gap:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.cpu{background:var(--cpu)}.gpu{background:var(--gpu)}
+#plot{display:block;width:100%;height:147px;margin:8px 0}
+.source{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;color:var(--dim);font-size:12px}
+.tablePanel{margin-top:16px;padding:0;overflow:hidden}
+.tools{padding:17px 20px}
+.tools input{width:175px;padding:7px 10px;font-size:13px}
+.scroll{max-height:54vh;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}
+th,td{padding:11px 16px;border-top:1px solid var(--edge)}
+th{background:#19212d;color:var(--dim);font-weight:500;position:sticky;top:0;z-index:1;font-size:12px}
+td:first-child,th:first-child{text-align:left;padding-left:20px}
+td:last-child,th:last-child{padding-right:20px}
+td:first-child{max-width:285px;overflow:hidden;text-overflow:ellipsis}
+td:nth-child(4){color:var(--cpu)}td:nth-child(5){color:var(--gpu)}
+td:nth-child(6){font-weight:700}
+tr:hover{background:#192434}
+.bar{display:flex;align-items:center;width:100%;height:6px;background:#273340;border-radius:6px;overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%}
+tfoot td,.under{padding:13px 20px;color:var(--dim);font-size:12px;border-top:1px solid var(--edge)}
+footer{padding:16px 4px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+dialog{width:min(520px,94%);color:inherit;padding:24px}
+dialog::backdrop{background:#03060bc9}
+dialog p{font-size:13px;color:var(--dim);margin-top:10px}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+label input{margin-top:5px;width:100%;color:var(--ink)}
+hr{border:none;border-top:1px solid var(--edge);margin:18px 0}
+#feedback{min-height:23px;color:var(--warm)}
+#status{max-width:270px}
+@media(max-width:810px){.grid{grid-template-columns:1fr}.panel:not(.tablePanel){padding:16px}.big{font-size:35px}.actions{gap:6px}button{padding:8px 10px}.tools{padding:14px}main{padding-top:14px}.tools input{width:145px}td,th{padding:10px}}
+</style>
+<main>
+<header><div class="title"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#58dcbc"/><path d="M5 19H11L15 9L20 27L24 16H31" fill="none" stroke="#07332b" stroke-width="3" stroke-linejoin="round"/></svg><b class="brand">WattScope</b><span class="badge" id="status">연결 중</span></div>
+<div class="actions"><button id="pause">일시정지</button><button id="reset">초기화</button><button class="primary" id="settings">전력 설정</button><button id="quit">종료</button></div></header>
+<div id="warning" hidden role="status"></div>
+<div class="grid">
+<section class="panel">
+<div class="line"><h2>프로그램 배분 전력</h2><small id="elapsed">00:00:00</small></div>
+<div class="metric"><strong class="big" id="sum">—</strong><span class="unit">W</span></div>
+<div class="hint" id="scope">유휴 전력 제외 · 추정값</div>
+<div class="totals"><div><small>누적 배분량</small><span class="val" id="energy">—</span></div><div><small>미배분 전력</small><span class="val" id="rest">—</span></div></div>
+</section>
+<section class="panel">
+<div class="line"><h2>추가 소비전력 <small>최근 60초</small></h2><div class="legend"><span><i class="dot cpu"></i>CPU <b id="cwat">—</b></span><span><i class="dot gpu"></i>GPU <b id="gwat">—</b></span></div></div>
+<canvas id="plot" role="img" aria-label="CPU와 GPU 유휴 전력을 뺀 최근 60초 전력 추이"></canvas>
+<div class="source"><span id="cpuSrc"></span><span id="gpuSrc"></span></div>
+</section>
+</div>
+<section class="panel tablePanel">
+<div class="tools"><div class="title"><h1>프로그램별 추정치</h1><small id="count"></small></div>
+<div class="actions"><input id="filter" type="search" placeholder="실행 파일 검색" aria-label="실행 파일 검색"><select id="sort" aria-label="정렬"><option value="W">현재 전력순</option><option value="Wh">누적 전력량순</option><option value="CPU">CPU 사용률순</option><option value="GPU">GPU 활동순</option><option value="Name">이름순</option></select><button id="csv">CSV 저장</button></div></div>
+<div class="scroll"><table><thead><tr><th>프로그램</th><th>CPU %</th><th title="여러 GPU 엔진의 사용률을 더한 값으로 100을 초과할 수 있습니다.">GPU 활동¹</th><th>CPU W</th><th>GPU W</th><th>합계 W</th><th>전력 비중</th><th>누적 Wh</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="under">¹ GPU 엔진별 사용률의 합으로 100을 넘을 수 있습니다. 같은 실행 파일명은 한 줄로 묶습니다. ‘—’는 계산 불가이며 합계에는 계산 가능한 항목만 포함됩니다.</div>
+</section>
+<footer><span>이 PC에서만 처리 · 1초 간격 · 본체 전체 소비전력은 포함하지 않습니다.</span><span id="device"></span></footer>
+</main>
+<dialog id="config">
+<div class="line"><h1>전력 설정</h1><button id="close">닫기</button></div>
+<p id="sensor"></p>
+<hr><h2>센서 기준 유휴 전력 (W)</h2>
+<p>주요 작업을 멈추고 아래 버튼을 누르세요. 15초 동안 수집한 전력의 중앙값을 입력합니다. 직접 입력해도 됩니다.</p>
+<div class="inputs"><label>CPU 유휴 전력<input id="CPUIdle" type="number" min="0" max="2500" step="any" placeholder="미설정"></label><label>GPU 유휴 전력<input id="GPUIdle" type="number" min="0" max="2500" step="any" placeholder="미설정"></label></div>
+<button id="calibrate">15초 유휴 보정</button>
+<hr><h2>수동 추정 모델 (선택)</h2>
+<p>센서가 없다면 최대 부하 시 전력에서 유휴 전력을 뺀 값을 입력하세요. 입력한 부품은 센서보다 수동 모델을 우선합니다. 빈칸 또는 0은 센서 사용입니다.</p>
+<div class="inputs"><label>CPU 최대 증가분 (W)<input id="CPUModel" type="number" min="0" max="2500" step="any" placeholder="센서 사용"></label><label>GPU 최대 증가분 (W)<input id="GPUModel" type="number" min="0" max="2500" step="any" placeholder="센서 사용"></label></div>
+<p>부하율에 비례하는 근사치입니다. GPU는 엔진 사용률 합산을 100%에서 제한합니다. 파워 정격을 입력하지 마세요.</p>
+<p id="feedback" role="status"></p>
+<div class="line"><small>적용하면 현재 누적 기록을 초기화합니다.</small><button class="primary" id="apply">적용 후 측정</button></div>
+</dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), key=location.hash.slice(1);
+let data,ended=false,cal=null,loading=false;
+const fmt=(v,n=1,u='')=>v==null?'—':v.toFixed(n)+u;
+function clock(s){return [Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s)%60].map(x=>String(x).padStart(2,'0')).join(':')}
+async function api(path,body){
+ const opt={headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(5000)};
+ if(path!='status'){opt.method='POST';if(body)opt.body=JSON.stringify(body)}
+ const res=await fetch('/'+path,opt);if(!res.ok)throw Error('요청 실패 ('+res.status+')');
+ if(path=='status')return res.json();
+}
+function plot(){
+ const cv=$('plot'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;
+ cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);
+ const pts=data?.History||[],peak=Math.max(10,...pts.flatMap(p=>[p.CPU,p.GPU])),max=Math.ceil(peak/10)*10;
+ ctx.font='12px Segoe UI, sans-serif';ctx.textAlign='right';
+ const x=t=>48+(w-56)*(1-(data.T-t)/60000),y=v=>10+(h-35)*(1-v/max);
+ for(let j=0;j<=2;j++){
+  let a=j*max/2;ctx.fillStyle='#a4b5ca';ctx.fillText(a+' W',42,y(a)+4);ctx.fillStyle='#2a3543';ctx.fillRect(48,y(a),w-56,1)
+ }
+ ctx.fillStyle='#a4b5ca';ctx.fillText('현재',w-6,h-3);ctx.textAlign='left';ctx.fillText('60초 전',48,h-3);
+ if(!pts.some(p=>p.CPU!=null||p.GPU!=null)){ctx.textAlign='center';ctx.fillText('전력 기준값 설정 후 표시',w/2+18,y(max*.75));return}
+ for(const [k,color] of [['CPU','#82acff'],['GPU','#58dcbc']]){
+  ctx.beginPath();ctx.lineWidth=2;ctx.lineJoin='round';ctx.strokeStyle=color;let prev=false;
+  for(const p of pts){if(p[k]==null){prev=false;continue}ctx[prev?'lineTo':'moveTo'](x(p.T),y(p[k]));prev=true}
+  ctx.stroke();const last=pts.at(-1);if(last[k]!=null){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(last.T),y(last[k]),3,0,Math.PI*2);ctx.fill()}
+ }
+}
+function rows(){
+ if(!data)return;
+ const q=$('filter').value.trim().toLowerCase(),sort=$('sort').value;
+ const list=(data.Rows||[]).filter(r=>r.Name.toLowerCase().includes(q));
+ if(sort!='W')list.sort((a,b)=>sort=='Name'?a.Name.localeCompare(b.Name):(b[sort]??-1)-(a[sort]??-1));
+ $('count').textContent=list.length+'개';const frag=document.createDocumentFragment();
+ for(const r of list){
+  const tr=document.createElement('tr');const cell=t=>{const td=tr.insertCell();td.textContent=t;return td};
+  cell(r.Name+(r.Count>1?' × '+r.Count:r.Count?'':' · 종료됨')).title=r.Name;
+  cell(r.Count?fmt(r.CPU):'—');cell(r.Count&&data.Engines?fmt(r.GPU):'—');cell(fmt(r.CPUW));cell(fmt(r.GPUW));cell(fmt(r.W));
+  const td=cell('—');
+  if(data.W>0&&r.W!=null){const bar=document.createElement('div');bar.className='bar';bar.title=fmt(100*r.W/data.W,1,'%');
+   for(const [cls,v] of [['cpu',r.CPUW],['gpu',r.GPUW]]){const b=document.createElement('i');b.className=cls;b.style.width=100*(v||0)/data.W+'%';bar.append(b)}
+   td.replaceChildren(bar)}
+  cell(fmt(r.Wh,4));frag.append(tr)
+ }
+ if(!list.length){const tr=document.createElement('tr'),td=tr.insertCell();td.colSpan=8;td.textContent=data.Ready?'검색 결과가 없습니다.':'프로세스 통계를 준비하고 있습니다.';frag.append(tr)}
+ $('rows').replaceChildren(frag)
+}
+function render(){
+ const d=data,c=d.Config;
+ $('status').textContent=(d.Demo?'가상 데이터 · ':'')+(d.Paused?'일시정지':d.Ready?'실시간':'준비 중');
+ $('status').classList.toggle('off',d.Paused||d.Demo);
+ $('pause').textContent=d.Paused?'다시 시작':'일시정지';
+ $('elapsed').textContent=clock(d.Seconds);$('sum').textContent=fmt(d.W);
+ $('rest').textContent=fmt(d.Unassigned,1,' W');$('energy').textContent=fmt(d.Wh,3,' Wh');
+ $('cwat').textContent=fmt(d.CPUExtra,1,' W');$('gwat').textContent=fmt(d.GPUExtra,1,' W');
+ const included=[d.CPUExtra!=null?'CPU':'',d.GPUExtra!=null&&d.Engines?'GPU':''].filter(Boolean);
+ $('scope').textContent=included.length?included.join(' + ')+' · 유휴 제외 · 추정값':'배분 대기 중';
+ $('cpuSrc').textContent='CPU  '+(c.CPUModel?'수동 모델':d.CPUW!=null?(d.Demo?'예시':'HWiNFO')+' '+fmt(d.CPUW,1,' W'):'센서 미연결');
+ $('gpuSrc').textContent='GPU  '+(c.GPUModel?'수동 모델':d.GPUW!=null?d.GPUSource+' '+fmt(d.GPUW,1,' W'):'센서 미연결');
+ $('sensor').textContent=$('cpuSrc').textContent+'  /  '+$('gpuSrc').textContent;
+ $('device').textContent=d.GPUName;
+ const warn=[];
+ if(d.Note)warn.push(d.Note);
+ if(d.Ready&&!d.Engines&&!d.Note)warn.push('GPU 엔진별 사용률을 읽지 못해 GPU 전력 배분을 제외했습니다.');
+ if(d.Ready&&((!c.CPUModel&&d.CPUW!=null&&c.CPUIdle==null)||(!c.GPUModel&&d.GPUW!=null&&c.GPUIdle==null)))warn.push('전력 설정에서 15초 유휴 보정을 진행한 뒤 적용하세요.');
+ if(d.Ready&&!c.CPUModel&&d.CPUW==null)warn.push('CPU는 HWiNFO의 Shared Memory Support를 켜거나 전력 설정에서 수동 모델을 입력하세요.');
+ if(d.Ready&&!c.GPUModel&&d.GPUW==null&&d.Engines)warn.push('GPU 전력이 없습니다. 수동 모델을 사용할 수 있습니다.');
+ $('warning').hidden=!warn.length;$('warning').textContent=warn.join(' ');
+ if(cal&&d.T&&d.T!==cal.last&&!d.Paused&&d.Ready){
+  cal.last=d.T;cal.start??=d.T;
+  for(const k of ['CPU','GPU'])if(d[k+'W']!=null)cal[k].push(d[k+'W']);
+  const remain=Math.ceil((15000-(d.T-cal.start))/1000);
+  $('feedback').textContent='유휴 전력 수집 중 · '+remain+'초 남음';
+  if(remain<=0){
+   const results=[];for(const k of ['CPU','GPU']){const a=cal[k].sort((a,b)=>a-b),mid=Math.floor(a.length/2);
+    if(a.length>=8){$(k+'Idle').value=((a[mid]+a[Math.floor((a.length-1)/2)])/2).toFixed(2);results.push(k)}}
+   $('feedback').textContent=results.length?results.join(' · ')+' 보정 완료. 적용 후 측정을 눌러 주세요.':'센서 표본 부족. 수동 모델을 이용하세요.';stopCal()
+  }
+ }
+ plot();rows()
+}
+function stopCal(){cal=null;$('calibrate').disabled=false;$('apply').disabled=false}
+async function refresh(){
+ if(loading||ended)return;loading=true;
+ try{data=await api('status');if(!ended)render()}
+ catch(e){if(!ended){$('status').textContent='연결 끊김 · 마지막 값';$('status').classList.add('off');stopCal();$('feedback').textContent='연결을 확인해 주세요.'}}
+ finally{loading=false}
+}
+async function action(path,body){
+ try{await api(path,body);if(path=='quit'){ended=true;$('status').textContent='측정 종료 · 마지막 값';document.querySelectorAll('header button').forEach(b=>b.disabled=true)}else await refresh();return true}
+ catch(e){alert(e.message+' · 실행 창과 설정 저장 권한을 확인하세요.');return false}
+}
+$('pause').onclick=()=>action(data?.Paused?'resume':'pause');
+$('reset').onclick=()=>{if(confirm('이번 측정의 누적 기록을 지울까요?'))action('reset')};
+$('quit').onclick=()=>{if(confirm('수집을 끝낼까요? 저장하지 않은 누적 기록은 사라집니다.'))action('quit')};
+$('settings').onclick=()=>{if(!data)return;for(const [k,v] of Object.entries(data.Config))$(k).value=k.endsWith('Model')?(v||''):(v??'');$('feedback').textContent='';$('config').showModal()};
+$('close').onclick=()=>$('config').close();$('config').onclose=stopCal;
+$('calibrate').onclick=()=>{
+ if(data.Paused||!data.Ready||data.CPUW==null&&data.GPUW==null){$('feedback').textContent='측정 중인 전력 센서가 필요합니다.';return}
+ cal={CPU:[],GPU:[]};$('apply').disabled=true;$('calibrate').disabled=true;$('feedback').textContent='유휴 전력 수집 중'
+};
+$('apply').onclick=async()=>{
+ let c={};for(const k of Object.keys(data.Config)){const el=$(k);if(!el.reportValidity())return;c[k]=el.value===''?(k.endsWith('Idle')?null:0):Number(el.value)}
+ if(await action('settings',c))$('config').close()
+};
+$('filter').oninput=rows;$('sort').onchange=rows;
+$('csv').onclick=()=>{
+ if(!data?.Rows)return;
+ const csv=[['snapshot_local','session_s','program','processes','cpu_pct','gpu_engine_sum','cpu_W_est','gpu_W_est','assigned_W_est','assigned_Wh_est','cpu_source','gpu_source','demo']];
+ const ts=new Date(data.T).toLocaleString('sv-SE');
+ for(const r of data.Rows)csv.push([ts,data.Seconds,r.Name,r.Count,r.Count?r.CPU:null,r.Count&&data.Engines?r.GPU:null,r.CPUW,r.GPUW,r.W,r.Wh,$('cpuSrc').textContent,$('gpuSrc').textContent,data.Demo]);
+ const quote=x=>{let s=String(x??'');if(typeof x=='string'&&/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
+ const file=new Blob(['\ufeff',csv.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='WattScope-'+data.T+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+};
+new ResizeObserver(plot).observe($('plot'));refresh();setInterval(refresh,1000)
+</script>
+</html>

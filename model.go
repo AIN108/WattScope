@@ -1,0 +1,202 @@
+package main
+
+import (
+	"math"
+	"sort"
+	"strings"
+	"time"
+)
+
+// All rates use the actual sample interval. Missing sensors stay null in JSON.
+type Config struct {
+	CPUIdle, GPUIdle   *float64
+	CPUModel, GPUModel float64 // optional incremental W at full load
+}
+
+func (c Config) valid() bool {
+	for _, v := range []*float64{c.CPUIdle, c.GPUIdle, &c.CPUModel, &c.GPUModel} {
+		if v != nil && !(*v >= 0 && *v <= 2500) {
+			return false
+		}
+	}
+	return true
+}
+
+type process struct {
+	name           string
+	created, ticks uint64
+}
+type sample struct {
+	t                        time.Time
+	proc                     map[uint32]process
+	total, idle              uint64
+	gpu                      map[uint32]float64 // sum of per-engine percentage points
+	gpuValid                 bool
+	cpuPower, gpuPower       *float64
+	gpuName, gpuSource, note string
+}
+type Row struct {
+	Name              string
+	Count             int
+	CPU, GPU          float64
+	CPUW, GPUW, W, Wh *float64
+}
+type Point struct {
+	T        int64
+	CPU, GPU *float64
+}
+type Snapshot struct {
+	Config                                                      Config
+	T                                                           int64
+	Seconds                                                     float64
+	CPU, GPU, CPUW, GPUW, W, Wh, CPUExtra, GPUExtra, Unassigned *float64
+	GPUName, GPUSource, Note                                    string
+	Rows                                                        []Row
+	History                                                     []Point
+	Ready, Engines, Paused                                      bool
+}
+type meter struct {
+	cfg     Config
+	prev    sample
+	seconds float64
+	energy  map[string]float64
+	history []Point
+}
+
+func number(x float64) *float64 { return &x }
+func value(x *float64) float64 {
+	if x == nil {
+		return 0
+	}
+	return *x
+}
+func plus(a, b *float64) *float64 {
+	if a == nil && b == nil {
+		return nil
+	}
+	return number(value(a) + value(b))
+}
+func increment(w, idle *float64, model, load float64, available bool) *float64 {
+	if model > 0 {
+		if available {
+			return number(model * math.Min(1, math.Max(0, load/100)))
+		}
+		return nil
+	}
+	if w == nil || idle == nil {
+		return nil
+	}
+	return number(math.Max(0, *w-*idle))
+}
+func (m *meter) update(s sample) Snapshot {
+	old := m.prev
+	m.prev = s
+	out := Snapshot{Config: m.cfg, T: s.t.UnixMilli(), CPUW: s.cpuPower, GPUW: s.gpuPower, GPUName: s.gpuName, GPUSource: s.gpuSource, Note: s.note, Seconds: m.seconds, Engines: s.gpuValid}
+	dt := s.t.Sub(old.t).Seconds()
+	if m.energy == nil {
+		m.energy = make(map[string]float64)
+	}
+	if dt <= 0 || dt > 4 || s.total <= old.total || old.proc == nil || s.proc == nil || s.idle < old.idle {
+		m.history = nil
+		if !old.t.IsZero() && out.Note == "" {
+			out.Note = "측정 간격이 끊겨 해당 구간을 제외했습니다."
+		}
+		return out
+	}
+	out.Ready = true
+	capacity := float64(s.total - old.total)
+	busy := math.Max(0, 100-100*float64(s.idle-old.idle)/capacity)
+	out.CPU = number(busy)
+	groups := map[string]*Row{}
+	cpuSum, gpuSum := 0., 0.
+	for _, g := range s.gpu {
+		gpuSum += g
+	}
+	if s.gpuValid {
+		out.GPU = number(gpuSum)
+	}
+	for id, p := range s.proc {
+		if id == 0 {
+			continue
+		}
+		key := strings.ToLower(p.name)
+		r := groups[key]
+		if r == nil {
+			r = &Row{Name: p.name}
+			groups[key] = r
+		}
+		r.Count++
+		if before, ok := old.proc[id]; ok && before.created == p.created && before.ticks <= p.ticks {
+			u := 100 * float64(p.ticks-before.ticks) / capacity
+			r.CPU += u
+			cpuSum += u
+			if s.gpuValid {
+				r.GPU += s.gpu[id]
+			}
+		}
+	}
+	out.CPUExtra = increment(s.cpuPower, m.cfg.CPUIdle, m.cfg.CPUModel, busy, true)
+	out.GPUExtra = increment(s.gpuPower, m.cfg.GPUIdle, m.cfg.GPUModel, gpuSum, s.gpuValid)
+	extra := plus(out.CPUExtra, out.GPUExtra)
+	if out.CPUExtra != nil || (out.GPUExtra != nil && s.gpuValid) {
+		out.W = number(0)
+	}
+	m.seconds += dt
+	out.Seconds = m.seconds
+	for key, r := range groups {
+		if out.CPUExtra != nil {
+			r.CPUW = number(0)
+			if den := math.Max(cpuSum, busy); den > 0 {
+				r.CPUW = number(*out.CPUExtra * r.CPU / den)
+			}
+		}
+		if out.GPUExtra != nil && s.gpuValid {
+			r.GPUW = number(0)
+			if gpuSum > 0 {
+				r.GPUW = number(*out.GPUExtra * r.GPU / gpuSum)
+			}
+		}
+		r.W = plus(r.CPUW, r.GPUW)
+		if r.W != nil {
+			*out.W += *r.W
+			if *r.W > 0 {
+				m.energy[key] += *r.W * dt / 3600
+			}
+		}
+	}
+	if extra != nil {
+		out.Unassigned = number(math.Max(0, *extra-value(out.W)))
+	}
+	for name, wh := range m.energy {
+		if groups[name] == nil {
+			groups[name] = &Row{Name: name}
+		}
+		groups[name].Wh = number(wh)
+		out.Wh = plus(out.Wh, number(wh))
+	}
+	if out.W != nil && out.Wh == nil {
+		out.Wh = number(0)
+	}
+	for _, r := range groups {
+		if r.Wh == nil && r.W != nil {
+			r.Wh = number(0)
+		}
+		out.Rows = append(out.Rows, *r)
+	}
+	sort.Slice(out.Rows, func(i, j int) bool {
+		a, b := out.Rows[i], out.Rows[j]
+		if value(a.W) != value(b.W) {
+			return value(a.W) > value(b.W)
+		}
+		if a.CPU+a.GPU != b.CPU+b.GPU {
+			return a.CPU+a.GPU > b.CPU+b.GPU
+		}
+		return a.Name < b.Name
+	})
+	m.history = append(m.history, Point{s.t.UnixMilli(), out.CPUExtra, out.GPUExtra})
+	for len(m.history) > 0 && m.history[0].T < out.T-60000 {
+		m.history = m.history[1:]
+	}
+	out.History = append([]Point(nil), m.history...)
+	return out
+}

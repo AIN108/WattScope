@@ -1,0 +1,8 @@
+*.exe
+*.csv
+*.zip
+*.test
+settings.json
+dist/
+.vscode/
+.idea/

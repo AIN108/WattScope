@@ -1,0 +1,28 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test -v ./...
+      - run: go build -trimpath -buildvcs=false -ldflags="-s -w" -o WattScope.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WattScope-windows-x64
+          path: |
+            WattScope.exe
+            README.md

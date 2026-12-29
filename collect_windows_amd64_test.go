@@ -1,0 +1,19 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func TestWindowsSampler(t *testing.T) {
+	c := newCollector()
+	defer c.close()
+	m := meter{cfg: Config{CPUModel: 65}}
+	m.update(c.read())
+	time.Sleep(time.Second)
+	s := m.update(c.read())
+	if !s.Ready || s.CPU == nil || len(s.Rows) < 1 || s.W == nil {
+		t.Fatalf("sampler unavailable: %s", s.Note)
+	}
+	t.Logf("CPU snapshot OK; GPU counters %t; CPU power %t; GPU power %t", s.Engines, s.CPUW != nil, s.GPUW != nil)
+}

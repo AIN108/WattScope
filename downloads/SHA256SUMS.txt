@@ -1,0 +1,1 @@
+0edb330caf879449ce46ce9f3b5a61b10700952f5ac1b569ece565f1969d5076  WattScope-v0.1.0-win-x64.zip
