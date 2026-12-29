@@ -90,7 +90,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/reset" {
 			c = a.m.cfg
 		}
-		a.m = meter{cfg: c}
+		a.m = meter{cfg: c, auto: a.m.auto}
 		a.state = Snapshot{Config: c, Paused: a.state.Paused}
 	case "/pause":
 		a.state.Paused = true

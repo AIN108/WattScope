@@ -51,6 +51,8 @@ type Snapshot struct {
 	T                                                           int64
 	Seconds                                                     float64
 	CPU, GPU, CPUW, GPUW, W, Wh, CPUExtra, GPUExtra, Unassigned *float64
+	CPUBase, GPUBase                                            *float64 // idle power in use
+	CPUAuto, GPUAuto                                            bool     // baseline was estimated
 	GPUName, GPUSource, Note                                    string
 	CPUSource                                                   string
 	Rows                                                        []Row
@@ -65,6 +67,7 @@ type meter struct {
 	history []Point
 	rows    []Row
 	names   map[string]string
+	auto    baselines // kept across resets: it describes the hardware
 }
 
 func number(x float64) *float64 { return &x }
@@ -92,6 +95,7 @@ func increment(w, idle *float64, model, load float64, available bool) *float64 {
 	}
 	return number(math.Max(0, *w-*idle))
 }
+
 func (m *meter) update(s sample) Snapshot {
 	old := m.prev
 	m.prev = s
@@ -102,6 +106,8 @@ func (m *meter) update(s sample) Snapshot {
 	}
 	if dt <= 0 || dt > 4 || s.total <= old.total || old.proc == nil || s.proc == nil || s.idle < old.idle {
 		m.history = nil
+		out.CPUBase, out.CPUAuto = idleFor(m.cfg.CPUIdle, m.auto.cpu)
+		out.GPUBase, out.GPUAuto = idleFor(m.cfg.GPUIdle, m.auto.gpu)
 		if !old.t.IsZero() && out.Note == "" {
 			out.Note = "측정 간격이 끊겨 해당 구간을 제외했습니다."
 		}
@@ -140,8 +146,16 @@ func (m *meter) update(s sample) Snapshot {
 			}
 		}
 	}
-	out.CPUExtra = increment(s.cpuPower, m.cfg.CPUIdle, m.cfg.CPUModel, busy, true)
-	out.GPUExtra = increment(s.gpuPower, m.cfg.GPUIdle, m.cfg.GPUModel, gpuSum, s.gpuValid)
+	if s.cpuPower != nil && busy <= quietCPU {
+		m.auto.cpu.observe(*s.cpuPower)
+	}
+	if s.gpuPower != nil && s.gpuValid && gpuSum <= quietGPU {
+		m.auto.gpu.observe(*s.gpuPower)
+	}
+	out.CPUBase, out.CPUAuto = idleFor(m.cfg.CPUIdle, m.auto.cpu)
+	out.GPUBase, out.GPUAuto = idleFor(m.cfg.GPUIdle, m.auto.gpu)
+	out.CPUExtra = increment(s.cpuPower, out.CPUBase, m.cfg.CPUModel, busy, true)
+	out.GPUExtra = increment(s.gpuPower, out.GPUBase, m.cfg.GPUModel, gpuSum, s.gpuValid)
 	extra := plus(out.CPUExtra, out.GPUExtra)
 	if out.CPUExtra != nil || (out.GPUExtra != nil && s.gpuValid) {
 		out.W = number(0)
