@@ -32,7 +32,7 @@ func offerSetup() bool {
 		}
 	}
 	fmt.Println("CPU 전력을 읽으려면 LibreHardwareMonitor 설정이 필요합니다.")
-	fmt.Println("winget으로 PawnIO 드라이버와 LibreHardwareMonitor를 설치하고(각 설치 약관에 동의),")
+	fmt.Println("공식 배포처에서 PawnIO 드라이버와 LibreHardwareMonitor를 내려받아 설치하고,")
 	fmt.Println("웹 서버를 켜고, 외부에서 오는 8085 접속을 방화벽에서 차단합니다.")
 	fmt.Print("진행할까요? [y/N] ")
 	answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
