@@ -82,20 +82,25 @@ func TestExitedThreadCycles(t *testing.T) {
 	current := kernel.NewProc("GetCurrentThread")
 	read := func() uint64 { return (&collector{}).processes()[uint32(os.Getpid())].cycles }
 	before := read()
-	done := make(chan uint64)
+	done := make(chan [2]uint64)
 	go func() {
 		runtime.LockOSThread() // the thread ends with this goroutine
+		thread, _, _ := current.Call()
+		var start, end uint64
+		query.Call(thread, uintptr(unsafe.Pointer(&start)))
 		for stop := time.Now().Add(300 * time.Millisecond); time.Now().Before(stop); {
 		}
-		thread, _, _ := current.Call()
-		var n uint64
-		query.Call(thread, uintptr(unsafe.Pointer(&n)))
-		done <- n
+		query.Call(thread, uintptr(unsafe.Pointer(&end)))
+		done <- [2]uint64{start, end}
 	}()
-	spent := <-done
+	thread := <-done
 	time.Sleep(500 * time.Millisecond)
-	if got := read() - before; spent == 0 || got < spent*9/10 {
-		t.Fatalf("process grew by %d cycles, exited thread used %d", got, spent)
+	// The runtime may hand the goroutine a thread that has already run, so only
+	// what it used here counts.
+	after, spent := read(), thread[1]-thread[0]
+	t.Logf("thread had used %d cycles, then %d; process grew by %d", thread[0], spent, int64(after-before))
+	if spent == 0 || after < before || after-before < spent*9/10 {
+		t.Fatalf("process grew by %d cycles, exited thread used %d", int64(after-before), spent)
 	}
 }
 
