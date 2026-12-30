@@ -19,6 +19,21 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go test -v ./...
+      # Installs on the throwaway runner to check the setup script end to end.
+      - name: Setup script
+        if: github.event_name == 'workflow_dispatch'
+        shell: powershell
+        run: |
+          .\scripts\setup-lhm.ps1
+          Get-ScheduledTask -TaskName WattScope-LHM | Out-Null
+          schtasks /query /tn WattScope-LHM
+          if ($LASTEXITCODE -ne 0) { throw 'task not visible to schtasks' }
+          foreach ($i in 1..30) {
+            Start-Sleep 2
+            try { $r = Invoke-WebRequest http://127.0.0.1:8085/data.json -UseBasicParsing; break } catch { $r = $null }
+          }
+          if (-not $r) { throw 'LibreHardwareMonitor web server did not answer' }
+          "data.json: $($r.Content.Length) bytes, CPU power sensors: $(([regex]::Matches($r.Content, '"/(intel|amd)cpu/\d+/power/\d+"')).Count)"
       - run: go build -trimpath -buildvcs=false -ldflags="-s -w" -o WattScope.exe .
       - uses: actions/upload-artifact@v4
         with:

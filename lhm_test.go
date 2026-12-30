@@ -13,8 +13,8 @@ func lhmTree(sensors string) []byte {
 const lhmIntel = `{"Text":"CPU Package","Type":"Power","SensorId":"/intelcpu/0/power/0","Value":"36,5 W","RawValue":"36,5 W","Children":[]}`
 
 func TestLHMParse(t *testing.T) {
-	check(t, lhmCPUPower(lhmTree(lhmIntel)), 36.5)
-	check(t, lhmCPUPower(lhmTree(`{"Text":"Package","Type":"Power","SensorId":"/amdcpu/0/power/0","Value":"88.2 W"}`)), 88.2)
+	check(t, lhmParse(lhmTree(lhmIntel)).cpu, 36.5)
+	check(t, lhmParse(lhmTree(`{"Text":"Package","Type":"Power","SensorId":"/amdcpu/0/power/0","Value":"88.2 W"}`)).cpu, 88.2)
 	for _, bad := range []string{
 		"",
 		lhmIntel + "," + lhmIntel,
@@ -22,11 +22,11 @@ func TestLHMParse(t *testing.T) {
 		`{"Text":"CPU Package","Type":"Temperature","SensorId":"/intelcpu/0/temperature/0","RawValue":"50.0"}`,
 		`{"Text":"CPU Package","Type":"Power","SensorId":"/intelcpu/0/power/0","RawValue":"NaN W"}`,
 	} {
-		if lhmCPUPower(lhmTree(bad)) != nil {
+		if lhmParse(lhmTree(bad)).cpu != nil {
 			t.Fatal("accepted", bad)
 		}
 	}
-	if lhmCPUPower([]byte("<html>")) != nil {
+	if lhmParse([]byte("<html>")).cpu != nil {
 		t.Fatal("accepted html")
 	}
 }
@@ -40,10 +40,10 @@ func TestLHMClient(t *testing.T) {
 	}))
 	defer s.Close()
 	l := newLHM(s.URL)
-	if l.cpuPower() != nil || l.retry.IsZero() {
+	if l.read().cpu != nil || l.retry.IsZero() {
 		t.Fatal("unauthorized accepted or no backoff")
 	}
 	l = newLHM(s.URL)
 	l.user, l.password = "u", "p"
-	check(t, l.cpuPower(), 36.5)
+	check(t, l.read().cpu, 36.5)
 }
