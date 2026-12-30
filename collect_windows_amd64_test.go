@@ -113,3 +113,49 @@ func TestSetupScript(t *testing.T) {
 		t.Fatal(err, string(b))
 	}
 }
+
+// The process path by ID, the version resource, the service list and the parent
+// offset can only be checked on Windows.
+func TestWindowsNames(t *testing.T) {
+	d := newDescriber()
+	d.next()
+	path := dosPath(d.imagePath(uint32(os.Getpid())), d.drives)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.EqualFold(filepath.Base(path), filepath.Base(self)) {
+		t.Fatalf("own path %q, want %q", path, self)
+	}
+	host := fileDescription(filepath.Join(systemDir(), "svchost.exe"))
+	if host == "" {
+		t.Fatal("no description for svchost.exe")
+	}
+	c := newCollector()
+	defer c.close()
+	s := c.read()
+	named, hosts := 0, 0
+	for id, l := range s.labels {
+		if l.title != "" {
+			named++
+		}
+		if strings.EqualFold(s.proc[id].name, serviceHost) && l.group != "" {
+			hosts++
+		}
+	}
+	if named == 0 || hosts == 0 {
+		t.Fatalf("labels: %d named, %d service hosts", named, hosts)
+	}
+	if parent := c.parents[uint32(os.Getpid())]; int(parent) != os.Getppid() {
+		t.Fatalf("parent %d, want %d", parent, os.Getppid())
+	}
+	t.Logf("%s | %s | %d processes, %d named, %d service hosts", path, host, len(s.proc), named, hosts)
+}
+
+func TestWindowsBattery(t *testing.T) {
+	var state [32]byte
+	if status, _, _ := powerInfo.Call(5, 0, 0, uintptr(unsafe.Pointer(&state[0])), uintptr(len(state))); uint32(status) != 0 {
+		t.Fatalf("CallNtPowerInformation: %#x", uint32(status))
+	}
+	t.Logf("state % x, battery %+v", state, readBattery())
+}

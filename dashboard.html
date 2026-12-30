@@ -57,6 +57,14 @@ th[aria-sort=ascending] button::after{content:" ▲"}
 th[aria-sort=descending] button::after{content:" ▼"}
 .bar{display:flex;align-items:center;width:100%;height:6px;background:#273340;border-radius:6px;overflow:hidden;min-width:80px}
 .bar i{display:block;height:100%}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px;margin-top:16px;align-items:start}
+.grid2 .big{font-size:32px}
+.list{list-style:none;margin:10px 0 0;padding:0}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--edge);font-size:13px}
+.list span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list span:last-child{white-space:nowrap;color:var(--dim)}
+.sub{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--dim);font-size:11px;line-height:1.3}
+.spark{display:block;margin-left:auto}
 tfoot td,.under{padding:13px 20px;color:var(--dim);font-size:12px;border-top:1px solid var(--edge)}
 footer{padding:16px 4px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 dialog{width:min(520px,94%);color:inherit;padding:24px}
@@ -86,13 +94,27 @@ hr{border:none;border-top:1px solid var(--edge);margin:18px 0}
 <div class="source"><span id="cpuSrc"></span><span id="gpuSrc"></span></div>
 </section>
 </div>
+<div class="grid2">
+<section class="panel" id="batteryPanel" hidden>
+<div class="line"><h2>배터리</h2><small id="charge"></small></div>
+<div class="metric"><strong class="big" id="system">—</strong><span class="unit">W</span></div>
+<div class="hint" id="batteryText"></div>
+<div class="hint" id="breakdown"></div>
+<ul class="list" id="savers" aria-label="배터리에 영향이 큰 프로그램"></ul>
+</section>
+<section class="panel">
+<div class="line"><h2>구간 측정</h2><div class="actions"><button id="measureCsv" hidden>CSV 저장</button><button id="measure">시작</button></div></div>
+<p class="hint" id="measureText"></p>
+<ul class="list" id="measureRows" aria-label="구간에서 에너지를 많이 쓴 프로그램"></ul>
+</section>
+</div>
 <section class="panel tablePanel">
 <div class="tools"><div class="title"><h1>프로그램별 추정치</h1><small id="count"></small></div>
-<div class="actions"><input id="filter" type="search" placeholder="실행 파일 검색" aria-label="실행 파일 검색"><button id="csv">CSV 저장</button></div></div>
-<div class="scroll"><table><thead><tr><th data-sort="Name"><button type="button">프로그램</button></th><th data-sort="CPU"><button type="button">CPU %</button></th><th data-sort="GPU" title="여러 GPU 엔진의 사용률을 더한 값으로 100을 초과할 수 있습니다."><button type="button">GPU 활동¹</button></th><th data-sort="CPUW"><button type="button">CPU W</button></th><th data-sort="GPUW"><button type="button">GPU W</button></th><th data-sort="W" aria-sort="descending"><button type="button">합계 W</button></th><th data-sort="Share"><button type="button">전력 비중</button></th><th data-sort="Wh"><button type="button">누적 Wh</button></th></tr></thead><tbody id="rows"></tbody></table></div>
-<div class="under">¹ GPU 엔진별 사용률의 합(GPU가 여러 개면 모두 합산)으로 100을 넘을 수 있습니다. 같은 실행 파일명은 한 줄로 묶습니다. ‘—’는 계산 불가이며 합계에는 계산 가능한 항목만 포함됩니다.</div>
+<div class="actions"><input id="filter" type="search" placeholder="이름·실행 파일 검색" aria-label="이름·실행 파일 검색"><button id="csv">CSV 저장</button></div></div>
+<div class="scroll"><table><thead><tr><th data-sort="Name"><button type="button">프로그램</button></th><th data-sort="CPU"><button type="button">CPU %</button></th><th data-sort="GPU" title="여러 GPU 엔진의 사용률을 더한 값으로 100을 초과할 수 있습니다."><button type="button">GPU 활동¹</button></th><th data-sort="CPUW"><button type="button">CPU W</button></th><th data-sort="GPUW"><button type="button">GPU W</button></th><th data-sort="W" aria-sort="descending"><button type="button">합계 W</button></th><th data-sort="Share"><button type="button">전력 비중</button></th><th data-sort="Wh"><button type="button">누적 Wh</button></th><th title="최근 60초의 합계 W. 모든 행이 같은 눈금을 씁니다.">추이</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="under">¹ GPU 엔진별 사용률의 합(GPU가 여러 개면 모두 합산)으로 100을 넘을 수 있습니다. 같은 실행 파일명은 한 줄로 묶되, 서비스 호스트는 서비스별로, WebView2는 띄운 앱별로 나눕니다. ‘—’는 계산 불가이며 합계에는 계산 가능한 항목만 포함됩니다.</div>
 </section>
-<footer><span>이 PC에서만 처리 · 1초 간격 · 본체 전체 소비전력은 포함하지 않습니다.</span><span id="device"></span></footer>
+<footer><span>이 PC에서만 처리 · 1초 간격 · 프로그램 배분은 CPU·GPU 전력만 대상입니다.</span><span id="device"></span></footer>
 </main>
 <dialog id="config">
 <div class="line"><h1>전력 설정</h1><button id="close">닫기</button></div>
@@ -122,6 +144,71 @@ async function api(path,body){
  const res=await fetch('/'+path,opt);if(!res.ok)throw Error('요청 실패 ('+res.status+')');
  if(path=='status')return res.json();
 }
+const label=r=>r.Title||r.Name;
+// 끄라고 권할 수 없는 Windows 구성 요소
+const system=new Set(['system','secure system','registry','memory compression','smss.exe','csrss.exe','wininit.exe','winlogon.exe','services.exe','lsass.exe','svchost.exe','dwm.exe','fontdrvhost.exe','sihost.exe','ctfmon.exe','explorer.exe','audiodg.exe','msmpeng.exe','nissrv.exe','wmiprvse.exe','dllhost.exe','conhost.exe','taskhostw.exe','runtimebroker.exe','searchindexer.exe','spoolsv.exe']);
+const hm=h=>{const m=Math.round(h*60);return m>=60?Math.floor(m/60)+'시간 '+m%60+'분':m+'분'};
+const mean=a=>a&&a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+// 프로그램별 최근 60초 전력. 페이지를 새로 열면 다시 쌓입니다.
+const trend=new Map();let tracked=0,lastSeconds=0;
+function track(){
+ if(data.Seconds<lastSeconds)trend.clear();
+ lastSeconds=data.Seconds;
+ if(!data.Ready||data.Paused||data.T===tracked)return;
+ tracked=data.T;
+ const live=new Set();
+ for(const r of data.Rows||[]){
+  live.add(r.Key);let a=trend.get(r.Key);if(!a)trend.set(r.Key,a=[]);
+  a.push(r.W||0);if(a.length>60)a.shift()
+ }
+ for(const k of [...trend.keys()])if(!live.has(k))trend.delete(k)
+}
+function spark(a,top){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'polyline');
+ for(const [k,v] of Object.entries({class:'spark',width:90,height:20,'aria-hidden':'true'}))svg.setAttribute(k,v);
+ const points=a.map((v,i)=>(90-(a.length-1-i)*90/59).toFixed(1)+','+(19-18*v/top).toFixed(1)).join(' ');
+ for(const [k,v] of Object.entries({points,fill:'none',stroke:'#9eafc4','stroke-width':1.5}))line.setAttribute(k,v);
+ svg.append(line);return svg
+}
+function item(name,value){
+ const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');
+ a.textContent=name;a.title=name;b.textContent=value;li.append(a,b);return li
+}
+function battery(){
+ const b=data.Battery;$('batteryPanel').hidden=!b;if(!b)return;
+ $('charge').textContent=[b.Percent>=0?b.Percent+'%':'',b.OnBattery?'방전 중':b.Charging?'충전 중':'전원 연결'].filter(Boolean).join(' · ');
+ const sys=b.SystemW,left=b.RemainingWh;
+ $('system').textContent=fmt(sys);
+ $('batteryText').textContent=sys!=null?'PC 전체 (30초 평균) · 남은 '+fmt(left,1,' Wh')+' · 약 '+hm(b.Hours)+' 사용 가능'
+  :b.OnBattery?'PC 전체 소비전력을 모으는 중입니다. 남은 '+fmt(left,1,' Wh')
+  :'전원에 연결된 동안에는 Windows가 PC 전체 소비전력을 알려주지 않습니다. 충전선을 뽑으면 표시됩니다.';
+ const parts=[];
+ if(sys!=null&&b.CPUW!=null){
+  parts.push('프로세서'+((data.GPUs||[]).some(g=>g.Integrated)?'(내장 GPU 포함) ':' ')+fmt(b.CPUW,1,' W'));
+  if(b.GPUW!=null)parts.push('별도 GPU '+fmt(b.GPUW,1,' W'));
+  const other=sys-b.CPUW-(b.GPUW||0);if(other>=0)parts.push('화면·저장장치 등 '+fmt(other,1,' W'))
+ }
+ $('breakdown').textContent=parts.join(' · ');
+ // 끄면 늘어나는 시간 = 남은 용량/(전체-프로그램) - 남은 용량/전체
+ const list=[];
+ if(sys!=null)for(const r of data.Rows||[]){
+  const w=mean(trend.get(r.Key)?.slice(-30));
+  if(r.Count&&w>=.1&&w<sys*.9&&!system.has(r.Name.toLowerCase()))list.push([r,w,left/(sys-w)-left/sys])
+ }
+ list.sort((a,b)=>b[1]-a[1]);
+ $('savers').replaceChildren(...list.filter(x=>x[2]*60>=1).slice(0,3).map(([r,w,h])=>item(label(r),fmt(w,1,' W')+' · 끄면 약 +'+hm(h))))
+}
+function measurement(){
+ const v=data.Interval;
+ $('measure').textContent=v?.Active?'종료':'시작';
+ $('measureCsv').hidden=!(v&&!v.Active&&v.Rows.length);
+ if(!v){$('measureText').textContent='작업 전에 시작, 끝난 뒤 종료를 누르면 그 구간에 쓴 에너지만 따로 보여줍니다.';$('measureRows').replaceChildren();return}
+ const parts=[v.Active?'측정 중':'측정 완료',clock(v.Seconds),'프로그램 배분 '+fmt(v.Wh,3,' Wh'),'평균 '+fmt(v.AvgW,1,' W'),'최대 '+fmt(v.PeakW,1,' W')];
+ if(v.TotalWh!=null)parts.push('CPU·GPU 전체(유휴 포함) '+fmt(v.TotalWh,3,' Wh'));
+ if(v.BatteryWh!=null)parts.push('배터리 감소(PC 전체) '+fmt(v.BatteryWh,2,' Wh'));
+ $('measureText').textContent=parts.join(' · ');
+ $('measureRows').replaceChildren(...v.Rows.slice(0,5).map(r=>item(label(r),fmt(r.Wh,4,' Wh'))))
+}
 function plot(){
  const cv=$('plot'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;
  cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);
@@ -142,30 +229,37 @@ function plot(){
 function rows(){
  if(!data)return;
  const q=$('filter').value.trim().toLowerCase();
- const list=(data.Rows||[]).filter(r=>r.Name.toLowerCase().includes(q));
+ const list=(data.Rows||[]).filter(r=>(r.Name+' '+(r.Title||'')).toLowerCase().includes(q));
+ let top=.5;for(const a of trend.values())for(const v of a)if(v>top)top=v;
  // 값이 없는 행은 정렬 방향과 관계없이 아래에 둔다.
  const val=r=>sortKey=='Share'?r.W:(sortKey=='CPU'||sortKey=='GPU')&&!r.Count?null:r[sortKey];
  list.sort((a,b)=>{
-  if(sortKey=='Name')return sortDir*a.Name.localeCompare(b.Name);
+  if(sortKey=='Name')return sortDir*label(a).localeCompare(label(b));
   const x=val(a),y=val(b);
   return x==null||y==null?(x==null)-(y==null):sortDir*(x-y)
  });
  $('count').textContent=list.length+'개';const frag=document.createDocumentFragment();
  for(const r of list){
   const tr=document.createElement('tr');const cell=t=>{const td=tr.insertCell();td.textContent=t;return td};
-  cell(r.Name+(r.Count>1?' × '+r.Count:r.Count?'':' · 종료됨')).title=r.Name;
+  const name=cell(''),count=r.Count>1?' × '+r.Count:r.Count?'':' · 종료됨';
+  if(r.Title){const sub=document.createElement('span');sub.className='sub';sub.textContent=r.Name+count;name.append(r.Title,sub);name.title=r.Title+' ('+r.Name+')'}
+  else{name.textContent=r.Name+count;name.title=r.Name}
   cell(r.Count&&data.Ready?fmt(r.CPU):'—');cell(r.Count&&data.Ready&&data.Engines?fmt(r.GPU):'—');cell(fmt(r.CPUW));cell(fmt(r.GPUW));cell(fmt(r.W));
   const td=cell('—');
   if(data.W>0&&r.W!=null){const bar=document.createElement('div');bar.className='bar';bar.title=fmt(100*r.W/data.W,1,'%');
    for(const [cls,v] of [['cpu',r.CPUW],['gpu',r.GPUW]]){const b=document.createElement('i');b.className=cls;b.style.width=100*(v||0)/data.W+'%';bar.append(b)}
    td.replaceChildren(bar)}
-  cell(fmt(r.Wh,4));frag.append(tr)
+  cell(fmt(r.Wh,4));
+  const a=trend.get(r.Key),graph=cell('—');
+  if(a&&a.some(v=>v>0)){graph.replaceChildren(spark(a,top));graph.title='최근 평균 '+fmt(mean(a),2,' W')+' · 최대 '+fmt(Math.max(...a),2,' W')}
+  frag.append(tr)
  }
- if(!list.length){const tr=document.createElement('tr'),td=tr.insertCell();td.colSpan=8;td.textContent=data.Ready?'검색 결과가 없습니다.':'프로세스 통계를 준비하고 있습니다.';frag.append(tr)}
+ if(!list.length){const tr=document.createElement('tr'),td=tr.insertCell();td.colSpan=9;td.textContent=data.Ready?'검색 결과가 없습니다.':'프로세스 통계를 준비하고 있습니다.';frag.append(tr)}
  $('rows').replaceChildren(frag)
 }
 function render(){
  const d=data,c=d.Config;
+ track();
  $('status').textContent=(d.Demo?'가상 데이터 · ':'')+(d.Paused?'일시정지':d.Ready?'실시간':'준비 중');
  $('status').classList.toggle('off',d.Paused||d.Demo);
  $('pause').textContent=d.Paused?'다시 시작':'일시정지';
@@ -201,7 +295,7 @@ function render(){
    $('feedback').textContent=results.length?results.join(' · ')+' 보정 완료. 적용 후 측정을 눌러 주세요.':'센서 표본 부족. 수동 모델을 이용하세요.';stopCal()
   }
  }
- plot();rows()
+ battery();measurement();plot();rows()
 }
 function stopCal(){cal=null;$('calibrate').disabled=false;$('apply').disabled=false}
 async function refresh(){
@@ -230,6 +324,7 @@ $('apply').onclick=async()=>{
  if(await action('settings',c))$('config').close()
 };
 $('filter').oninput=rows;
+$('measure').onclick=()=>action(data?.Interval?.Active?'interval/stop':'interval/start');
 for(const th of document.querySelectorAll('th[data-sort]'))th.onclick=()=>{
  const k=th.dataset.sort;sortDir=k==sortKey?-sortDir:k=='Name'?1:-1;sortKey=k;
  for(const h of document.querySelectorAll('th[data-sort]'))h.removeAttribute('aria-sort');
@@ -237,13 +332,23 @@ for(const th of document.querySelectorAll('th[data-sort]'))th.onclick=()=>{
 };
 $('csv').onclick=()=>{
  if(!data?.Rows)return;
- const csv=[['snapshot_local','session_s','program','processes','cpu_pct','gpu_engine_sum','cpu_W_est','gpu_W_est','assigned_W_est','assigned_Wh_est','cpu_source','gpu_source','demo']];
- const ts=new Date(data.T).toLocaleString('sv-SE');
- for(const r of data.Rows)csv.push([ts,data.Seconds,r.Name,r.Count,r.Count&&data.Ready?r.CPU:null,r.Count&&data.Ready&&data.Engines?r.GPU:null,r.CPUW,r.GPUW,r.W,r.Wh,$('cpuSrc').textContent,$('gpuSrc').textContent,data.Demo]);
+ const csv=[['snapshot_local','session_s','program','processes','cpu_pct','gpu_engine_sum','cpu_W_est','gpu_W_est','assigned_W_est','assigned_Wh_est','cpu_source','gpu_source','demo','description']];
+ const ts=localTime(data.T);
+ for(const r of data.Rows)csv.push([ts,data.Seconds,r.Name,r.Count,r.Count&&data.Ready?r.CPU:null,r.Count&&data.Ready&&data.Engines?r.GPU:null,r.CPUW,r.GPUW,r.W,r.Wh,$('cpuSrc').textContent,$('gpuSrc').textContent,data.Demo,r.Title]);
+ download('WattScope-'+data.T+'.csv',csv)
+};
+$('measureCsv').onclick=()=>{
+ const v=data?.Interval;if(!v)return;
+ const csv=[['start_local','end_local','measured_s','assigned_Wh_est','cpu_gpu_total_Wh','avg_W_est','peak_W_est','battery_drop_Wh','program','description','program_Wh_est','demo']];
+ for(const r of v.Rows)csv.push([localTime(v.Start),localTime(v.End),v.Seconds,v.Wh,v.TotalWh,v.AvgW,v.PeakW,v.BatteryWh,r.Name,r.Title,r.Wh,data.Demo]);
+ download('WattScope-interval-'+v.Start+'.csv',csv)
+};
+const localTime=ms=>new Date(ms).toLocaleString('sv-SE');
+function download(name,csv){
  const quote=x=>{let s=String(x??'');if(typeof x=='string'&&/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
  const file=new Blob(['\ufeff',csv.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
- const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='WattScope-'+data.T+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
-};
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
 new ResizeObserver(plot).observe($('plot'));refresh();setInterval(refresh,1000)
 </script>
 </html>

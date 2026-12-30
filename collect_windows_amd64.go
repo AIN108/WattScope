@@ -85,6 +85,9 @@ type collector struct {
 	gpus              []gpuDevice
 	scanned           time.Time
 	lhm               *lhmClient
+	parents           map[uint32]uint32
+	names             namer
+	describer         *describer
 }
 
 const (
@@ -175,6 +178,7 @@ func (m *energyMeter) close() {
 	}
 }
 
+// processes also records each process's parent in c.parents.
 func (c *collector) processes() map[uint32]process {
 	if len(c.buf) == 0 {
 		c.buf = make([]byte, 2<<20)
@@ -192,6 +196,7 @@ func (c *collector) processes() map[uint32]process {
 		break
 	}
 	out := map[uint32]process{}
+	c.parents = map[uint32]uint32{}
 	// SYSTEM_PROCESS_INFORMATION x64, before the thread array.
 	b := c.buf[:n]
 	for entry := b; len(entry) >= 96; {
@@ -202,6 +207,7 @@ func (c *collector) processes() map[uint32]process {
 				name = fmt.Sprintf("PID %d", id)
 			}
 			out[id] = process{name, le.Uint64(entry[32:]), le.Uint64(entry[40:]) + le.Uint64(entry[48:]), le.Uint64(entry[24:])}
+			c.parents[id] = le.Uint32(entry[88:])
 		}
 		next := le.Uint32(entry)
 		if next == 0 {
@@ -370,7 +376,11 @@ func (c *collector) read() sample {
 	}
 	if s.proc == nil {
 		s.note = "Windows CPU 통계 읽기 실패"
+	} else {
+		c.describer.next()
+		s.labels = c.names.labels(s.proc, c.parents)
 	}
+	s.pack = readBattery()
 	pkg, igpu := c.meter.powers()
 	lhm := c.lhm.read()
 	hwCPU, hwGPU := c.hwinfo()
@@ -446,7 +456,8 @@ func lhmKind(d gpuDevice) string {
 const sourceWindows = "Windows 내장 계측"
 
 func newCollector() *collector {
-	c := &collector{lhm: newLHM(lhmURL)}
+	c := &collector{lhm: newLHM(lhmURL), describer: newDescriber()}
+	c.names = namer{describe: c.describer.describe, services: runningServices}
 	c.initGPU()
 	c.amd = newAMDDriver()
 	c.scanAdapters()

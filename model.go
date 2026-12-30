@@ -45,6 +45,8 @@ type sample struct {
 	cpuPower        *float64     // processor package, integrated GPU included
 	cpuSource, note string
 	battery         bool // idle power differs on battery
+	labels          map[uint32]label
+	pack            *batteryPack // nil without a battery
 }
 
 // GPUState is one GPU as the dashboard shows it.
@@ -54,7 +56,7 @@ type GPUState struct {
 	Auto, Integrated bool
 }
 type Row struct {
-	Name              string
+	Name, Title, Key  string // Key is the same from one sample to the next
 	Count             int
 	CPU, GPU          float64
 	CPUW, GPUW, W, Wh *float64
@@ -75,6 +77,8 @@ type Snapshot struct {
 	Rows                                                        []Row
 	History                                                     []Point
 	Ready, Engines, Paused                                      bool
+	Battery                                                     *BatteryState
+	Interval                                                    *Interval
 }
 type meter struct {
 	cfg     Config
@@ -83,8 +87,10 @@ type meter struct {
 	energy  map[string]float64
 	history []Point
 	rows    []Row
-	names   map[string]string
+	ids     map[string]Row       // name and title of each key with energy
 	auto    map[string]*baseline // kept across resets: it describes the hardware
+	drain   []drain
+	span    *interval
 }
 
 func number(x float64) *float64 { return &x }
@@ -190,7 +196,7 @@ func (m *meter) update(s sample) Snapshot {
 	out := Snapshot{Config: m.cfg, T: s.t.UnixMilli(), Note: s.note, Seconds: m.seconds, Engines: hasCounters(s)}
 	dt := s.t.Sub(old.t).Seconds()
 	if m.energy == nil {
-		m.energy, m.names = make(map[string]float64), make(map[string]string)
+		m.energy, m.ids = make(map[string]float64), make(map[string]Row)
 	}
 	if dt <= 0 || dt > 4 || s.total <= old.total || old.proc == nil || s.proc == nil || s.idle < old.idle {
 		m.history = nil
@@ -199,6 +205,7 @@ func (m *meter) update(s sample) Snapshot {
 		}
 		m.describe(s, &out)
 		m.carry(&out)
+		out.Battery, out.Interval = m.battery(s), m.report()
 		return out
 	}
 	out.Ready = true
@@ -234,12 +241,18 @@ func (m *meter) update(s sample) Snapshot {
 		if id == 0 {
 			continue
 		}
-		key := strings.ToLower(p.name)
+		key, l := strings.ToLower(p.name), s.labels[id]
+		if l.group != "" {
+			key += "|" + l.group // "|" cannot appear in a file name
+		}
 		r := groups[key]
 		if r == nil {
-			r = &Row{Name: p.name}
+			r = &Row{Name: p.name, Key: key}
 			groups[key] = r
 			perGPU[key] = make([]float64, len(s.gpus))
+		}
+		if l.title != "" && (r.Title == "" || l.title < r.Title) {
+			r.Title = l.title // the same one whatever the map order
 		}
 		r.Count++
 		if before, ok := old.proc[id]; ok && same(before, p) {
@@ -304,7 +317,7 @@ func (m *meter) update(s sample) Snapshot {
 			*out.W += *r.W
 			if *r.W > 0 {
 				m.energy[key] += *r.W * dt / 3600
-				m.names[key] = r.Name
+				m.ids[key] = *r
 			}
 		}
 	}
@@ -313,7 +326,7 @@ func (m *meter) update(s sample) Snapshot {
 	}
 	for name, wh := range m.energy {
 		if groups[name] == nil {
-			groups[name] = &Row{Name: m.names[name]}
+			groups[name] = &Row{Name: m.ids[name].Name, Title: m.ids[name].Title, Key: name}
 		}
 		groups[name].Wh = number(wh)
 		out.Wh = plus(out.Wh, number(wh))
@@ -335,7 +348,7 @@ func (m *meter) update(s sample) Snapshot {
 		if a.CPU+a.GPU != b.CPU+b.GPU {
 			return a.CPU+a.GPU > b.CPU+b.GPU
 		}
-		return a.Name < b.Name
+		return a.Key < b.Key
 	})
 	m.rows = out.Rows
 	m.history = append(m.history, Point{s.t.UnixMilli(), out.CPUExtra, out.GPUExtra})
@@ -343,6 +356,8 @@ func (m *meter) update(s sample) Snapshot {
 		m.history = m.history[1:]
 	}
 	out.History = append([]Point(nil), m.history...)
+	m.measure(s, &out, dt)
+	out.Battery, out.Interval = m.battery(s), m.report()
 	return out
 }
 
