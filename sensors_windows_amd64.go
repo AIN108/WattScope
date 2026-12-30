@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -27,6 +29,26 @@ func schtasks(args ...string) error {
 	c := exec.Command(filepath.Join(systemDir(), "schtasks.exe"), args...)
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return c.Run()
+}
+
+// needsSensorProgram reports whether Windows and the graphics drivers leave
+// something unread: the processor package (no built-in energy meter), or an Intel
+// graphics card, which only LibreHardwareMonitor reads.
+func needsSensorProgram() bool {
+	var meter energyMeter
+	defer meter.close()
+	for try := 0; ; try++ {
+		if pkg, _ := meter.powers(); pkg != nil {
+			break
+		}
+		if try == 3 || meter.query == 0 { // query is 0 when there is no such counter
+			return true
+		}
+		time.Sleep(time.Second)
+	}
+	return slices.ContainsFunc(groupGPUs(adapters()), func(d gpuDevice) bool {
+		return d.vendor == vendorIntel && !d.integrated
+	})
 }
 
 // needsSetup reports whether LibreHardwareMonitor still has to be installed or

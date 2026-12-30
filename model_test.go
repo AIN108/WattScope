@@ -19,7 +19,8 @@ func fixture(i int) sample {
 	n := uint64(i)
 	return sample{t: time.Unix(int64(i), 0), total: 1000 * n, idle: 500 * n, proc: map[uint32]process{
 		1: {"Browser.exe", 1, n * 100, 0}, 2: {"browser.exe", 2, n * 100, 0}, 3: {"game.exe", 3, n * 300, 0}},
-		gpu: map[uint32]float64{1: 10, 3: 90}, gpuValid: true, cpuPower: number(60), gpuPower: number(120)}
+		gpus:     []gpuReading{{key: "g", power: number(120), util: map[uint32]float64{1: 10, 3: 90}}},
+		cpuPower: number(60)}
 }
 func newTestMeter() meter { return meter{cfg: Config{CPUIdle: number(10), GPUIdle: number(20)}} }
 func TestAllocation(t *testing.T) {
@@ -66,7 +67,7 @@ func TestSensorLoss(t *testing.T) {
 	m := newTestMeter()
 	m.update(fixture(1))
 	f := fixture(2)
-	f.gpuValid = false
+	f.gpus[0].util = nil // GPU counters unreadable
 	f.cpuPower = nil
 	s := m.update(f)
 	if s.W != nil || s.Rows[0].W != nil {
@@ -74,7 +75,7 @@ func TestSensorLoss(t *testing.T) {
 	}
 	check(t, s.Unassigned, 100)
 	f = fixture(3)
-	f.gpuPower = nil
+	f.gpus[0].power = nil
 	s = m.update(f)
 	check(t, s.W, 50)
 	if s.Rows[0].GPUW != nil {
@@ -85,8 +86,8 @@ func TestManual(t *testing.T) {
 	m := meter{cfg: Config{CPUModel: 100, GPUModel: 200}}
 	m.update(fixture(1))
 	f := fixture(2)
-	f.gpu[4] = 100
-	f.gpuPower = nil
+	f.gpus[0].util[4] = 100
+	f.gpus[0].power = nil
 	f.cpuPower = nil
 	s := m.update(f)
 	check(t, s.W, 150)

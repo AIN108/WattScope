@@ -10,7 +10,7 @@ func TestCycleSplit(t *testing.T) {
 		f.proc = map[uint32]process{
 			1: {"short.exe", 1, 0, 100 * i},
 			3: {"game.exe", 3, 200 * i, 300 * i}}
-		f.gpu, f.gpuPower = map[uint32]float64{}, nil
+		f.gpus = nil
 		return f
 	}
 	m.update(at(1))

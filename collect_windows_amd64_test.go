@@ -33,7 +33,27 @@ func TestAdapters(t *testing.T) {
 	if len(all) == 0 {
 		t.Fatal("DXGI enumeration failed")
 	}
-	t.Logf("adapters %+v, targets %q", all, targetAdapters(all, false))
+	t.Logf("adapters %+v, GPUs %+v", all, groupGPUs(all))
+}
+
+// Machines without the meter, an AMD driver or a sensor program (such as CI
+// runners) must be handled quietly.
+func TestOptionalSources(t *testing.T) {
+	var meter energyMeter
+	defer meter.close()
+	meter.read()
+	time.Sleep(time.Second)
+	pkg, igpu := meter.powers()
+	time.Sleep(time.Second)
+	amd := newAMDDriver()
+	if amd != nil {
+		defer amd.close()
+		for _, g := range amd.gpus {
+			amd.power(g)
+		}
+	}
+	t.Logf("energy meter %v (package %v, graphics %v); AMD driver %t; battery %t",
+		meter.read(), pkg != nil, igpu != nil, amd != nil, onBattery())
 }
 
 // The cycle count read from the process list must be the one Windows reports

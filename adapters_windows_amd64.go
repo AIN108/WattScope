@@ -45,7 +45,7 @@ func adapters() []adapter {
 		var d adapterDesc
 		if int32(a.call(10, uintptr(unsafe.Pointer(&d)))) >= 0 { // GetDesc1
 			software := d.flags&2 != 0 || d.vendor == 0x1414 && d.device == 0x8c
-			out = append(out, adapter{d.vendor, d.low, d.high, software})
+			out = append(out, adapter{syscall.UTF16ToString(d.description[:]), d.vendor, d.device, d.subsystem, d.revision, d.low, d.high, uint64(d.video), software})
 		}
 		a.release()
 	}

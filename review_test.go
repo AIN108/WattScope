@@ -7,42 +7,6 @@ import (
 	"testing"
 )
 
-func TestTargetAdapter(t *testing.T) {
-	intel, nv := adapter{vendor: 0x8086, low: 1}, adapter{vendor: 0x10de, low: 0xABCD}
-	soft := adapter{vendor: 0x1414, low: 9, software: true}
-	nv2 := adapter{vendor: 0x10de, low: 0x1234}
-	for _, c := range []struct {
-		in   []adapter
-		one  bool
-		want string
-	}{
-		{[]adapter{intel, nv, soft}, false, "0x00000000_0x0000abcd_"},
-		{[]adapter{intel, soft}, false, "0x00000000_0x00000001_"},
-		{[]adapter{intel, nv, nv2, soft}, true, "0x00000000_0x0000abcd_,0x00000000_0x00001234_"},
-		{[]adapter{intel, nv, nv2}, false, ""},
-		{nil, true, ""},
-	} {
-		if got := strings.Join(targetAdapters(c.in, c.one), ","); got != c.want {
-			t.Fatalf("%v: got %q, want %q", c.in, got, c.want)
-		}
-	}
-}
-func TestGPUUsage(t *testing.T) {
-	_, a, _ := engineID("pid_1_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D")
-	_, b, _ := engineID("pid_2_luid_0x00000000_0x0000ABCD_phys_0_eng_0_engtype_3D")
-	rows := []engineRate{{1, a, 0, true}, {2, b, 40, true}, {2, b, 5, true}}
-	target := targetAdapters([]adapter{{vendor: 0x10de, low: 0xABCD}, {vendor: 0x10de, low: 7}}, true)
-	util, matched, mixed := gpuUsage(rows, target)
-	if !matched || mixed || len(util) != 1 || util[2] != 45 {
-		t.Fatal(util, matched, mixed)
-	}
-	if _, _, mixed = gpuUsage(rows, nil); !mixed {
-		t.Fatal("unknown target must hold")
-	}
-	if util, matched, _ = gpuUsage(rows[:1], target); matched || len(util) != 0 {
-		t.Fatal("other adapter counted")
-	}
-}
 func TestCPULabelPriority(t *testing.T) {
 	read := func(labels ...string) *float64 {
 		b := make([]byte, 48+len(labels)*460)

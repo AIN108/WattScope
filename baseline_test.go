@@ -10,8 +10,8 @@ func quietSample(i int, cpu float64) sample {
 	f := fixture(i)
 	f.total, f.idle = 1000*uint64(i), 950*uint64(i) // 5% busy
 	f.proc = map[uint32]process{3: {"game.exe", 3, 40 * uint64(i), 40 * uint64(i)}}
-	f.gpu = map[uint32]float64{3: 1}
-	f.cpuPower, f.gpuPower = number(cpu), number(20)
+	f.gpus = []gpuReading{{key: "g", power: number(20), util: map[uint32]float64{3: 1}}}
+	f.cpuPower = number(cpu)
 	return f
 }
 
@@ -31,8 +31,8 @@ func TestAutoBaseline(t *testing.T) {
 	}
 	feed(1, 30)
 	check(t, s.CPUBase, 30)
-	check(t, s.GPUBase, 20)
-	if !s.CPUAuto || !s.GPUAuto || s.W == nil {
+	check(t, s.GPUs[0].Base, 20)
+	if !s.CPUAuto || !s.GPUs[0].Auto || s.W == nil {
 		t.Fatal("automatic baseline not applied")
 	}
 	feed(10, 12) // calmer period lowers it
@@ -48,7 +48,7 @@ func TestBusySamplesAreIgnored(t *testing.T) {
 	for i := 1; i <= 3*quietWarmup; i++ {
 		s = m.update(fixture(i)) // 50% CPU, 100 GPU
 	}
-	if s.CPUBase != nil || s.GPUBase != nil {
+	if s.CPUBase != nil || s.GPUs[0].Base != nil {
 		t.Fatal("busy samples used as idle")
 	}
 }
@@ -70,7 +70,7 @@ func TestUserValueWinsAndEstimateSurvivesReset(t *testing.T) {
 	s = a.m.update(quietSample(201, 25))
 	check(t, s.CPUBase, 25)
 	resetRequest(t, a, "/reset", "")
-	check(t, a.m.auto.cpu.w, 25)
+	check(t, a.m.auto["cpu"].w, 25)
 }
 
 func resetRequest(t *testing.T, a *app, path, body string) {

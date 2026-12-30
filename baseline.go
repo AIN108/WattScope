@@ -34,8 +34,6 @@ func (b *baseline) observe(w float64) {
 	}
 }
 
-type baselines struct{ cpu, gpu baseline }
-
 // idleFor returns the value in use and whether it was estimated.
 func idleFor(set *float64, auto baseline) (*float64, bool) {
 	if set != nil {

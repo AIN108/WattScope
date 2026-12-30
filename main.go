@@ -22,6 +22,8 @@ import (
 //go:embed dashboard.html
 var page []byte
 
+const version = "0.2.0"
+
 type app struct {
 	sync.Mutex
 	host, key, path string
@@ -57,8 +59,9 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(struct {
 			Snapshot
-			Demo bool
-		}{v, a.demo})
+			Demo    bool
+			Version string
+		}{v, a.demo, version})
 		return
 	}
 	if r.Method != "POST" {
@@ -142,7 +145,8 @@ func example(i uint64) sample {
 	load := 45 + 24*math.Sin(t/5) + 7*math.Sin(t*2)
 	return sample{t: time.Now(), total: i * 10000, idle: i * 6900, proc: map[uint32]process{
 		1: {"editor.exe", 1, i * 600, i * 600}, 2: {"browser.exe", 2, i * 300, i * 300}, 3: {"render.exe", 3, i * 1800, i * 1800}, 4: {"System", 4, i * 250, i * 250}, 5: {"browser.exe", 5, i * 150, i * 150}},
-		gpu: map[uint32]float64{3: load, 2: 3, 4: 0.5}, gpuValid: true, cpuPower: number(52 + 6*math.Sin(t/3)), gpuPower: number(18 + load*3), gpuName: "가상 그래픽 카드", gpuSource: "예시", cpuSource: "예시"}
+		gpus:     []gpuReading{{key: "demo", name: "가상 그래픽 카드", source: "예시", power: number(18 + load*3), util: map[uint32]float64{3: load, 2: 3, 4: 0.5}}},
+		cpuPower: number(52 + 6*math.Sin(t/3)), cpuSource: "예시"}
 }
 func main() {
 	demo := flag.Bool("demo", false, "synthetic preview (no hardware access)")
@@ -174,9 +178,13 @@ func main() {
 		}
 	}
 	a.state.Config = a.m.cfg
-	// Nothing to start when LibreHardwareMonitor already answers.
-	if !*demo && !*noSensors && newLHM(lhmURL).cpuPower() == nil {
-		fmt.Println(startSensors())
+	// Install or start a sensor program only for what Windows cannot report.
+	if !*demo && !*noSensors {
+		if !needsSensorProgram() {
+			fmt.Println("Windows 내장 전력 계측을 사용합니다. 추가 설치는 없습니다.")
+		} else if newLHM(lhmURL).fetch().cpu == nil {
+			fmt.Println(startSensors())
+		}
 	}
 	stop := make(chan struct{})
 	defer close(stop)
@@ -192,7 +200,7 @@ func main() {
 		}
 	}()
 	url := "http://" + a.host + "/#" + a.key
-	fmt.Println("WattScope 0.1.3   |   Local only   |   Ctrl+C to quit")
+	fmt.Println("WattScope " + version + "   |   Local only   |   Ctrl+C to quit")
 	fmt.Println("Keep this window open. Private dashboard URL:")
 	fmt.Println(url)
 	if runtime.GOOS == "windows" {
